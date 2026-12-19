@@ -9,7 +9,9 @@ enum ReferenceMatch {
   private enum Failure: LocalizedError {
     case mismatch
     var errorDescription: String? {
-      "Ảnh mẫu không đủ chi tiết hoặc không khớp với khung này. Hãy chọn bản quét cùng cảnh."
+      tr(
+        "Ảnh mẫu thiếu chi tiết hoặc không khớp. Hãy chọn bản quét của cùng khung phim.",
+        "The reference lacks detail or doesn’t match. Choose a scan of the same frame.")
     }
   }
 

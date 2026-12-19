@@ -95,6 +95,23 @@ struct BedDetectorTests {
     #expect(BedDetector.regions(in: preview.image, dpi: 75).isEmpty)
   }
 
+  @Test(arguments: [75, 150])
+  func holderRecognizesNarrowWindowsAndClipsToItsBed(dpi: Int) throws {
+    var preview = Preview(dpi: dpi)
+    preview.paint(CGRect(x: 2.5, y: 16, width: 25, height: 231))
+    preview.paint(CGRect(x: 62, y: 16, width: 25, height: 115))
+    preview.paint(CGRect(x: 123, y: 16, width: 25, height: 191))
+    #expect(BedDetector.regions(in: preview.image, dpi: dpi).isEmpty)
+    let areas = BedDetector.regions(in: preview.image, dpi: dpi, mount: .holder)
+    try #require(areas.count == 3)
+    #expect(areas[0].minX == 0)
+    #expect(abs(areas[0].maxY - 246.38) < 0.001)
+    #expect(abs(areas[1].midX - 74.5) < 0.4)
+    #expect(abs(areas[1].width - 34.7) < 0.1)
+    #expect(abs(areas[2].maxX - 149.86) < 0.001)
+    #expect(areas.allSatisfy { ScanArea.fits($0, dpi: 1200, mount: .holder) })
+  }
+
   @Test func followsOrangeFilmEdgesAcrossNeutralFrames() throws {
     var preview = Preview(dpi: 75)
     preview.paint(CGRect(x: 14, y: 0, width: 35, height: 152))

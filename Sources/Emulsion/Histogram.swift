@@ -44,12 +44,15 @@ struct LevelsGraph: View {
         }
       }.frame(height: 68).background(.black.opacity(0.5))
       HStack {
-        Text(String(format: "Đen %.2f%%", 100 * data.low))
+        Text(String(format: tr("Đen %.2f%%", "Black %.2f%%"), 100 * data.low))
         Spacer()
         Text("RGB").foregroundStyle(.secondary)
         Spacer()
-        Text(String(format: "Trắng %.2f%%", 100 * data.high))
+        Text(String(format: tr("Trắng %.2f%%", "White %.2f%%"), 100 * data.high))
       }.font(.caption.monospacedDigit())
-    }.help("Tỉ lệ pixel trong ảnh xem trước có ít nhất một kênh chạm 0 hoặc 65535.")
+    }.help(
+      tr(
+        "Tỉ lệ pixel trong ảnh xem trước có ít nhất một kênh chạm 0 hoặc 65535.",
+        "Percentage of preview pixels with at least one channel at 0 or 65535."))
   }
 }

@@ -3,6 +3,22 @@ import Testing
 
 @testable import Emulsion
 
+@Test func proofLabelsFollowTheSelectedLanguage() {
+  let color = Proof.variants(Adjust(), tone: false, step: 0.08)
+  let tone = Proof.variants(Adjust(), tone: true, step: 0.08)
+  if AppLanguage.preference().resolved() == .vietnamese {
+    #expect(color.map(\.0) == ["Hiện tại", "Cyan", "Đỏ", "Magenta", "Lục", "Vàng", "Lam"])
+    #expect(tone.map(\.0) == ["Hiện tại", "Sáng", "Tối", "Mềm", "Gắt", "Nhạt", "Đậm"])
+  } else {
+    #expect(color.map(\.0) == ["Current", "Cyan", "Red", "Magenta", "Green", "Yellow", "Blue"])
+    #expect(
+      tone.map(\.0) == [
+        "Current", "Brighter", "Darker", "Less Contrast", "More Contrast",
+        "Less Saturation", "More Saturation",
+      ])
+  }
+}
+
 @Test(arguments: 0..<4) func mirrorAfterRotation(turn: Int) throws {
   let source = Raster(width: 3, height: 2, pixels: (1...18).map { UInt16($0 * 2000) })
   let frame = Frame(rect: CGRect(x: 0, y: 0, width: 3, height: 2))

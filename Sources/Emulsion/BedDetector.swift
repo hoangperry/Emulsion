@@ -2,17 +2,17 @@ import Foundation
 
 enum BedDetector {
   /// Scanner coordinates in millimetres, measured from the top-left of a TPU preview.
-  static func regions(in image: Raster, dpi: Int) -> [CGRect] {
+  static func regions(in image: Raster, dpi: Int, mount: ScanMount = .glass) -> [CGRect] {
     guard dpi == 75 || dpi == 150, image.hasValidDimensions,
       image.pixels.count == image.width * image.height * 3
     else { return [] }
 
     let unit = 25.4 / Double(dpi)
-    let width = min(image.width, 8 * dpi)
-    let height = min(image.height, 10 * dpi)
+    let width = min(image.width, Int(ceil(mount.bedSize.width / unit)))
+    let height = min(image.height, Int(ceil(mount.bedSize.height / unit)))
     let bed = CGRect(
-      x: 0, y: 0, width: min(203.2, Double(width) * unit),
-      height: min(254, Double(height) * unit))
+      x: 0, y: 0, width: min(mount.bedSize.width, Double(width) * unit),
+      height: min(mount.bedSize.height, Double(height) * unit))
     let stride = width + 2
     var mask = orangeMask(image, width: width, height: height)
     var regions: [CGRect] = []
@@ -20,8 +20,10 @@ enum BedDetector {
     for seed in mask.indices where mask[seed] {
       if Task.isCancelled { return [] }
       collect(seed, mask: &mask, stride: stride, into: &component)
-      guard let rect = filmBounds(component, stride: stride, unit: unit) else { continue }
-      regions.append(rect.insetBy(dx: -4, dy: -4).intersection(bed))
+      guard let rect = filmBounds(component, stride: stride, unit: unit, mount: mount) else {
+        continue
+      }
+      regions.append(rect.intersection(bed))
     }
     return regions
   }
@@ -76,7 +78,9 @@ enum BedDetector {
     }
   }
 
-  private static func filmBounds(_ points: [Int], stride: Int, unit: Double) -> CGRect? {
+  private static func filmBounds(
+    _ points: [Int], stride: Int, unit: Double, mount: ScanMount
+  ) -> CGRect? {
     guard Double(points.count) * unit * unit >= 160 else { return nil }
     var left = stride
     var top = Int.max
@@ -109,17 +113,33 @@ enum BedDetector {
       high[v] = max(high[v], u + 1)
     }
     let spans = zip(high, low).map(-).sorted()
-    guard (28...40).contains(Double(spans[length / 2]) * unit) else { return nil }
+    let median = Double(spans[length / 2]) * unit
     let bounds = CGRect(
       x: Double(left) * unit, y: Double(top) * unit,
       width: Double(width) * unit, height: Double(height) * unit)
+    if mount == .holder {
+      // The V850 aperture exposes about 25 mm and masks both perforated edges.
+      // Include the rails to keep the nominal strip width used for frame cropping.
+      guard (22...28).contains(median) else { return nil }
+      let inset = (min(bounds.width, bounds.height) - 34.7) / 2
+      return width > height
+        ? bounds.insetBy(dx: -0.7, dy: inset) : bounds.insetBy(dx: inset, dy: -0.7)
+    }
+    guard (28...40).contains(median) else { return nil }
+    return glassBounds(bounds, low: low, high: high, unit: unit).insetBy(dx: -4, dy: -4)
+  }
+
+  private static func glassBounds(
+    _ bounds: CGRect, low: [Int], high: [Int], unit: Double
+  ) -> CGRect {
     // The far edge may turn neutral under uneven illumination. Use the
     // opposite edge of a 35 mm strip to recover its extent before padding.
-    let breadth = Double(min(width, height)) * unit
+    let breadth = min(bounds.width, bounds.height)
+    let length = low.count
     let trim = length / 50
     let leading = min(8, max(0, 34.5 - Double(high.sorted()[trim]) * unit))
     let trailing = min(8, max(0, Double(low.sorted()[length - 1 - trim]) * unit + 34.5 - breadth))
-    if width > height {
+    if bounds.width > bounds.height {
       return CGRect(
         x: bounds.minX, y: bounds.minY - leading, width: bounds.width,
         height: breadth + leading + trailing)

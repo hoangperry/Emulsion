@@ -10,14 +10,17 @@ struct FrameMap: View {
   var body: some View {
     VStack(spacing: 10) {
       HStack {
-        Picker("Công cụ", selection: $action) {
-          Text("Sửa khung").tag(0)
-          Text("Thêm").tag(1)
-          Text("Hút nền").tag(2)
+        Picker(tr("Công cụ", "Tool"), selection: $action) {
+          Text(tr("Sửa khung", "Edit")).tag(0)
+          Text(tr("Thêm", "Add")).tag(1)
+          Text(tr("Hút nền", "Sample Base")).tag(2)
         }.labelsHidden().pickerStyle(.segmented).frame(width: 235)
-        Slider(value: $zoom, in: 1...6).frame(width: 80).help("Phóng to dải phim")
-        Button("Bỏ khung") { studio.removeFrame() }.disabled(studio.frames.count < 2)
-        Button("Khôi phục") { reset = true }
+        let zoomLabel = tr("Thu phóng dải phim", "Filmstrip Zoom")
+        Slider(value: $zoom, in: 1...6).frame(width: 80).help(zoomLabel)
+          .accessibilityLabel(zoomLabel)
+        Button(tr("Bỏ khung", "Remove Frame")) { studio.removeFrame() }.disabled(
+          studio.frames.count < 2)
+        Button(tr("Khôi phục", "Reset")) { reset = true }
       }.controlSize(.small)
       if let image = studio.overview, let source = studio.strip?.image {
         GeometryReader { geo in
@@ -46,7 +49,11 @@ struct FrameMap: View {
                         studio.adjust.filmBase = try ColorEngine.sampleFilmBase(source, at: point)
                         studio.adjust.negative = true
                         studio.mode = 0
-                      } catch { studio.error = "Hãy chọn vùng đế phim giữa hai ảnh." }
+                      } catch {
+                        studio.error = tr(
+                          "Hãy chọn vùng nền phim giữa hai khung.",
+                          "Select the film base between two frames.")
+                      }
                       return
                     }
                     let bounds = CGRect(x: 0, y: 0, width: w, height: h)
@@ -76,18 +83,27 @@ struct FrameMap: View {
       }
       Text(
         [
-          "Bấm để chọn khung, kéo để vẽ lại khung đang chọn.",
-          "Kéo để thêm một khung vào cuối dải.",
-          "Bấm vào đế phim giữa hai khung, tránh lỗ răng và chữ.",
+          tr(
+            "Bấm để chọn khung. Kéo để vẽ lại khung đang chọn.",
+            "Click to select a frame. Drag to redraw its crop."),
+          tr("Kéo để thêm một khung vào cuối dải.", "Drag to add a frame at the end of the strip."),
+          tr(
+            "Bấm vào nền phim giữa hai khung, tránh lỗ răng và chữ.",
+            "Click the film base between frames. Avoid sprocket holes and lettering."),
         ][action]
       )
       .font(.caption).foregroundStyle(.secondary)
     }
     .confirmationDialog(
-      "Khôi phục vị trí ban đầu và bỏ mọi chỉnh sửa?", isPresented: $reset,
+      tr(
+        "Khôi phục các khung ban đầu và bỏ mọi chỉnh sửa?",
+        "Restore the original frames and discard all edits?"), isPresented: $reset,
       titleVisibility: .visible
     ) {
-      Button("Khôi phục cả dải", role: .destructive) { studio.restoreFrames() }
+      Button(tr("Khôi phục cả dải", "Reset Entire Strip"), role: .destructive) {
+        studio.restoreFrames()
+      }
+      Button(tr("Hủy", "Cancel"), role: .cancel) {}
     }
   }
 
@@ -124,7 +140,7 @@ struct ProofView: View {
       .overlay(alignment: .bottomTrailing) {
         HStack {
           ForEach([1, 2, 4], id: \.self) { value in
-            Button(value == 1 ? "Vừa" : "\(value)×") { zoom = Double(value) }
+            Button(value == 1 ? tr("Vừa", "Fit") : "\(value)×") { zoom = Double(value) }
               .foregroundStyle(zoom == Double(value) ? amber : .white)
           }
         }.buttonStyle(.plain).font(.caption.monospacedDigit()).padding(8)

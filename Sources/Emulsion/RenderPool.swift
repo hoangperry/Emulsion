@@ -48,15 +48,14 @@ enum ScanArea {
   static func values(_ rect: CGRect) -> [Double] {
     [rect.origin.x, rect.origin.y, rect.size.width, rect.size.height]
   }
-  static func decode(_ numbers: [Double]) -> CGRect? {
+  static func decode(_ numbers: [Double], mount: ScanMount = .glass) -> CGRect? {
     guard numbers.count == 4, numbers.allSatisfy(\.isFinite) else { return nil }
     let rect = CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
-    guard (try? Scanner.arguments(dpi: 1200, rect: rect)) != nil else { return nil }
-    return rect
+    return mount.contains(rect) ? rect : nil
   }
-  static func fits(_ area: CGRect, dpi: Int) -> Bool {
+  static func fits(_ area: CGRect, dpi: Int, mount: ScanMount = .glass) -> Bool {
     let count = area.width * area.height * pow(Double(dpi) / 25.4, 2)
     return count >= 1000 && count <= Double(RasterIO.pixelLimit - 1_000_000)
-      && decode(values(area)) != nil
+      && mount.contains(area)
   }
 }

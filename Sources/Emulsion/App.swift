@@ -2,15 +2,20 @@ import SwiftUI
 
 @main struct EmulsionApp: App {
   @State private var studio = Studio()
+  @AppStorage(AppLanguage.key) private var language = AppLanguage.system
 
   init() {
     guard Scanner.isNativeProcess else { exit(EXIT_FAILURE) }
   }
   var body: some Scene {
     Window("Emulsion", id: "studio") {
-      Workspace(studio: studio).preferredColorScheme(.dark).tint(amber)
+      Workspace(studio: studio)
+        .id(language)
+        .environment(\.locale, Locale(identifier: language.resolved().rawValue))
+        .preferredColorScheme(.dark).tint(amber)
         .frame(minWidth: 950, minHeight: 620)
-        .onOpenURL { studio.load($0) }
+        .onOpenURL { studio.openWhenReady($0) }
+        .modifier(ConfirmDeferredOpen(studio: studio))
         .onAppear {
           NSApp.setActivationPolicy(.regular)
           NSApp.activate(ignoringOtherApps: true)
@@ -34,45 +39,57 @@ struct Workspace: View {
   @Bindable var studio: Studio
   var body: some View {
     VStack(spacing: 0) {
-      HStack(spacing: 16) {
+      HStack(spacing: 12) {
         Image(systemName: "film.stack.fill").foregroundStyle(amber).font(.title2)
-        Text("EMULSION").font(.headline).tracking(3)
+        Text("EMULSION").font(.headline).tracking(3).fixedSize()
         Divider().frame(height: 18)
         Text(studio.source?.lastPathComponent ?? "GT-X900  /  V700").lineLimit(1).foregroundStyle(
           .secondary)
         Spacer()
-        Button("Quét phim", systemImage: "scanner") { studio.scanning = true }
-        Button("Mở ảnh", systemImage: "folder") { studio.open() }.keyboardShortcut("o")
-        Menu("Công thức") {
-          Button("Lưu khung và chỉnh màu…") { studio.saveRecipe() }.keyboardShortcut("s")
-          Button("Nạp từ JSON…") { studio.openRecipe() }
+        LanguageMenu()
+        Button(tr("Quét phim", "Scan Film"), systemImage: "scanner") { studio.scanning = true }
+        Button(tr("Mở ảnh", "Open Image"), systemImage: "folder") { studio.open() }
+          .keyboardShortcut("o")
+        Menu(tr("Công thức", "Recipe")) {
+          Button(tr("Lưu khung và chỉnh màu…", "Save Frames and Adjustments…")) {
+            studio.saveRecipe()
+          }.keyboardShortcut("s")
+          Button(tr("Nạp từ JSON…", "Load from JSON…")) { studio.openRecipe() }
           Divider()
-          Button("Khớp bản lab cùng khung…") { studio.matchReference() }
+          Button(tr("Khớp bản lab cùng khung…", "Match Lab Scan…")) { studio.matchReference() }
         }.fixedSize().disabled(studio.strip == nil)
-        Menu("Xuất ảnh") {
-          Button("Đã chọn (\(studio.selectedIndices.count)) · TIFF 16-bit") {
+        ProfileMenu(studio: studio)
+        Menu(tr("Xuất ảnh", "Export")) {
+          let count = studio.selectedIndices.count
+          Button(tr("Đã chọn (\(count)) · TIFF 16-bit", "Selected (\(count)) · 16-bit TIFF")) {
             studio.save(all: false, jpeg: false, selected: true)
-          }.disabled(studio.selectedIndices.isEmpty)
-          Button("Đã chọn (\(studio.selectedIndices.count)) · JPEG") {
+          }.disabled(count == 0)
+          Button(tr("Đã chọn (\(count)) · JPEG", "Selected (\(count)) · JPEG")) {
             studio.save(all: false, jpeg: true, selected: true)
-          }.disabled(studio.selectedIndices.isEmpty)
+          }.disabled(count == 0)
           Divider()
-          Button("Khung này · TIFF 16-bit") { studio.save(all: false, jpeg: false) }
-          Button("Cả dải · TIFF 16-bit") { studio.save(all: true, jpeg: false) }
-          Button("Khung này · JPEG") { studio.save(all: false, jpeg: true) }
-          Button("Cả dải · JPEG") { studio.save(all: true, jpeg: true) }
+          Button(tr("Khung này · TIFF 16-bit", "Current Frame · 16-bit TIFF")) {
+            studio.save(all: false, jpeg: false)
+          }
+          Button(tr("Cả dải · TIFF 16-bit", "Entire Strip · 16-bit TIFF")) {
+            studio.save(all: true, jpeg: false)
+          }
+          Button(tr("Khung này · JPEG", "Current Frame · JPEG")) {
+            studio.save(all: false, jpeg: true)
+          }
+          Button(tr("Cả dải · JPEG", "Entire Strip · JPEG")) { studio.save(all: true, jpeg: true) }
         }.fixedSize().disabled(studio.strip == nil)
       }.padding(16)
       Divider()
       if studio.strip != nil {
         HStack(spacing: 0) {
           VStack(spacing: 12) {
-            Picker("Bản thử", selection: $studio.mode) {
-              Text("Dải phim").tag(3)
-              Text("Ảnh").tag(0)
-              Text("So màu").tag(1)
-              Text("So tông").tag(2)
-              Text("Bản lab").tag(4)
+            Picker(tr("Bản thử", "Preview"), selection: $studio.mode) {
+              Text(tr("Dải phim", "Filmstrip")).tag(3)
+              Text(tr("Ảnh", "Image")).tag(0)
+              Text(tr("So màu", "Color")).tag(1)
+              Text(tr("So tông", "Tone")).tag(2)
+              Text(tr("Bản lab", "Lab Scan")).tag(4)
             }.pickerStyle(.segmented).labelsHidden().frame(width: 455)
             viewer.frame(maxWidth: .infinity, maxHeight: .infinity)
             filmstrip
@@ -84,11 +101,17 @@ struct Workspace: View {
         VStack(spacing: 20) {
           Image(systemName: "camera.filters").font(.system(size: 58, weight: .light))
             .foregroundStyle(amber)
-          Text("Phòng tối số").font(.system(size: 36, weight: .medium, design: .serif))
-          Text("Mở bản quét âm bản 48-bit hoặc quét trực tiếp một dải phim 35 mm.").foregroundStyle(
+          Text(tr("Phòng tối số", "Digital Darkroom")).font(
+            .system(size: 36, weight: .medium, design: .serif))
+          Text(
+            tr(
+              "Mở bản quét âm bản 48-bit hoặc quét trực tiếp một dải phim 35 mm.",
+              "Open a 48-bit negative scan or scan a strip of 35 mm film.")
+          ).foregroundStyle(
             .secondary)
           HStack {
-            Button("Mở TIFF / JPEG…") { studio.open() }.buttonStyle(.borderedProminent)
+            Button(tr("Mở TIFF / JPEG…", "Open TIFF / JPEG…")) { studio.open() }.buttonStyle(
+              .borderedProminent)
             Button("Epson GT-X900…") { studio.scanning = true }
           }.controlSize(.large)
         }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(white: 0.065))
@@ -101,7 +124,7 @@ struct Workspace: View {
         isPresented: Binding(
           get: { studio.error != nil && !studio.scanning }, set: { if !$0 { studio.error = nil } })
       ) {
-        Button("Đóng", role: .cancel) {}
+        Button(tr("Đóng", "Close"), role: .cancel) {}
       } message: {
         Text(studio.error ?? "")
       }
@@ -122,13 +145,13 @@ struct Workspace: View {
             }
             VStack {
               picture(reference)
-              Text("Bản lab")
+              Text(tr("Bản lab", "Lab Scan"))
             }
           }
           HStack {
-            Button("So mẫu khác…") { studio.matchReference() }
+            Button(tr("So mẫu khác…", "Match Another Scan…")) { studio.matchReference() }
             if let original = studio.prior {
-              Button("Hoàn tác khớp màu") {
+              Button(tr("Hoàn tác khớp màu", "Undo Match")) {
                 studio.adjust = original
                 studio.prior = nil
                 studio.mode = 0
@@ -139,10 +162,16 @@ struct Workspace: View {
       } else {
         VStack(spacing: 12) {
           Image(systemName: "photo.on.rectangle.angled").font(.largeTitle).foregroundStyle(amber)
-          Text("So khớp với bản quét cùng cảnh").font(.title2)
-          Text("Ước lượng chiều ảnh và thay chỉnh màu của khung hiện tại.").foregroundStyle(
+          Text(tr("So khớp với bản lab của cùng khung phim", "Match a lab scan of this frame"))
+            .font(.title2)
+          Text(
+            tr(
+              "Emulsion sẽ tự xác định chiều ảnh và thay các thiết lập màu của khung này.",
+              "Emulsion estimates the orientation and replaces this frame’s color settings.")
+          ).foregroundStyle(
             .secondary)
-          Button("Chọn ảnh lab…") { studio.matchReference() }.buttonStyle(.borderedProminent)
+          Button(tr("Chọn ảnh lab…", "Choose Lab Scan…")) { studio.matchReference() }.buttonStyle(
+            .borderedProminent)
         }
       }
     } else if studio.mode == 0, let image = studio.proofs.first {
@@ -195,7 +224,7 @@ struct Workspace: View {
               }
             }.padding(6).background(.white.opacity(0.04))
               .overlay(Rectangle().stroke(studio.index == i ? amber : .clear, lineWidth: 2))
-          }.buttonStyle(.plain).accessibilityLabel("Khung \(i+1)")
+          }.buttonStyle(.plain).accessibilityLabel(tr("Khung \(i+1)", "Frame \(i+1)"))
         }
       }
     }.frame(height: 86)
@@ -208,7 +237,7 @@ struct Busy: View {
       VStack {
         ProgressView()
         Text(studio.status)
-        Button("Huỷ") { studio.job?.cancel() }
+        Button(tr("Hủy", "Cancel")) { studio.job?.cancel() }
       }
       .padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
     }
@@ -218,11 +247,20 @@ extension Strip {
   var scanWarning: String? {
     switch (clippedBase, clippedShadows) {
     case (true, true):
-      "Mất chi tiết ở cả hai đầu dải sáng. Kiểm tra khe hiệu chuẩn và vị trí kính ANR."
+      tr(
+        "Mất chi tiết ở cả hai đầu dải sáng. Kiểm tra khe hiệu chuẩn và vị trí kính ANR hoặc khay phim.",
+        "Clipping at both ends. Check the calibration area and the position of the ANR glass or film holder."
+      )
     case (false, true):
-      "Dải phim có kênh màu gần 0 ở vùng đậm. Thử tăng độ sáng TIFF về mức gốc."
+      tr(
+        "Một kênh màu gần 0 ở vùng phim đậm. Thử tăng độ sáng TIFF về mức gốc.",
+        "A color channel is near zero in dense areas. If possible, raise the TIFF brightness toward the default."
+      )
     case (true, false):
-      "Nền phim bão hòa kênh đỏ. Kiểm tra khe hiệu chuẩn hoặc giảm độ sáng TIFF khi quét lại."
+      tr(
+        "Nền phim bão hòa kênh đỏ. Kiểm tra khe hiệu chuẩn hoặc giảm độ sáng TIFF khi quét lại.",
+        "Red channel clipping in the film base. Check the calibration area or lower the TIFF brightness."
+      )
     case (false, false):
       nil
     }
@@ -235,17 +273,22 @@ struct Inspector: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 11) {
         HStack {
-          Text("KHUNG  \(studio.index+1) / \(studio.frames.count)").tracking(1.6).foregroundStyle(
+          Text(
+            tr(
+              "KHUNG  \(studio.index+1) / \(studio.frames.count)",
+              "FRAME  \(studio.index+1) / \(studio.frames.count)")
+          ).tracking(1.6).foregroundStyle(
             amber)
           Spacer()
+          let rotate = tr("Xoay phải 90°", "Rotate 90° Clockwise")
           Button {
             studio.adjust.turns = (studio.adjust.turns + 1) % 4
           } label: {
             Image(systemName: "rotate.right")
-          }.help("Xoay 90°")
+          }.help(rotate).accessibilityLabel(rotate)
         }
         if studio.frames[studio.index].partial {
-          Text("Khung có thể thiếu mép").foregroundStyle(amber)
+          Text(tr("Khung có thể thiếu mép", "This frame may be incomplete.")).foregroundStyle(amber)
         }
         if let warning = studio.strip?.scanWarning {
           Label(warning, systemImage: "exclamationmark.triangle")
@@ -253,50 +296,56 @@ struct Inspector: View {
         }
         if let graph = studio.histogram { LevelsGraph(data: graph) }
         Toggle(
-          "Chọn xuất hàng loạt",
+          tr("Chọn xuất hàng loạt", "Include in Batch Export"),
           isOn: Binding(
             get: {
               studio.included.indices.contains(studio.index) && studio.included[studio.index]
             },
             set: { studio.included[studio.index] = $0 }))
         HStack {
-          Button("Tất cả") { studio.included = studio.frames.map { _ in true } }
-          Button("Chỉ khung đủ") { studio.included = studio.frames.map { !$0.partial } }
-          Button("Bỏ chọn") { studio.included = studio.frames.map { _ in false } }
+          Button(tr("Tất cả", "All")) { studio.included = studio.frames.map { _ in true } }
+          Button(tr("Chỉ khung đủ", "Full Frames Only")) {
+            studio.included = studio.frames.map { !$0.partial }
+          }
+          Button(tr("Bỏ chọn", "None")) { studio.included = studio.frames.map { _ in false } }
         }.controlSize(.small)
         Divider()
-        Toggle("Đảo âm bản", isOn: $studio.adjust.negative)
-        Toggle("Lật ngang", isOn: $studio.adjust.mirrored)
+        Toggle(tr("Đảo âm bản", "Invert Negative"), isOn: $studio.adjust.negative)
+        Toggle(tr("Lật ngang", "Flip Horizontally"), isOn: $studio.adjust.mirrored)
         ToneControls(adjust: $studio.adjust)
-        Picker("Vùng", selection: $studio.adjust.zone) {
-          Text("Toàn ảnh").tag(0)
-          Text("Tối").tag(1)
-          Text("Trung").tag(2)
-          Text("Sáng").tag(3)
+        Picker(tr("Vùng", "Range"), selection: $studio.adjust.zone) {
+          Text(tr("Toàn ảnh", "Whole Image")).tag(0)
+          Text(tr("Tối", "Shadows")).tag(1)
+          Text(tr("Trung gian", "Midtones")).tag(2)
+          Text(tr("Sáng", "Highlights")).tag(3)
         }
         if studio.mode == 1 || studio.mode == 2 {
-          control("Bước so sánh", $studio.step, 0.02...0.4)
+          control(tr("Bước so sánh", "Comparison Step"), $studio.step, 0.02...0.4)
         }
         Divider()
-        control("Phơi sáng", $studio.adjust.exposure, -3...3)
-        control("Tương phản", $studio.adjust.contrast, 0.2...2)
+        control(tr("Phơi sáng", "Exposure"), $studio.adjust.exposure, -3...3)
+        control(tr("Tương phản", "Contrast"), $studio.adjust.contrast, 0.2...2)
         if !studio.adjust.monochrome {
-          control("Bão hòa", $studio.adjust.saturation, 0...2)
+          control(tr("Bão hòa", "Saturation"), $studio.adjust.saturation, 0...2)
           Divider()
-          control("Đỏ    /    Cyan", $studio.adjust.cyan, -1...1)
-          control("Lục    /    Magenta", $studio.adjust.magenta, -1...1)
-          control("Lam    /    Vàng", $studio.adjust.yellow, -1...1)
+          control(tr("Đỏ    /    Cyan", "Red    /    Cyan"), $studio.adjust.cyan, -1...1)
+          control(
+            tr("Lục    /    Magenta", "Green    /    Magenta"), $studio.adjust.magenta, -1...1)
+          control(tr("Lam    /    Vàng", "Blue    /    Yellow"), $studio.adjust.yellow, -1...1)
         }
-        Toggle("Giảm bụi điểm", isOn: $studio.adjust.dust)
-        DisclosureGroup("Vùng cắt") { crop }
-        Button("Đồng bộ chỉnh màu cả dải") {
-          studio.start("Đang đồng bộ cả dải") { try await studio.syncColors() }
+        Toggle(tr("Giảm đốm bụi", "Reduce Dust Spots"), isOn: $studio.adjust.dust)
+        DisclosureGroup(tr("Vùng cắt", "Crop")) { crop }
+        Button(tr("Áp dụng màu cho cả dải", "Apply Color to Entire Strip")) {
+          studio.start(tr("Đang áp dụng màu cho cả dải", "Applying color to the entire strip")) {
+            try await studio.syncColors()
+          }
         }
-        Button("Đặt lại màu và chiều") {
+        Button(tr("Đặt lại màu và chiều ảnh", "Reset Color and Orientation")) {
           studio.adjust = Adjust(negative: studio.adjust.negative)
         }
         Text(studio.timing).font(.caption).foregroundStyle(.secondary)
-        Text("sRGB  •  Màu ước tính, chưa hiệu chuẩn").font(.caption).foregroundStyle(.secondary)
+        Text(tr("sRGB  •  Màu ước tính, chưa hiệu chuẩn", "sRGB  •  Estimated color, uncalibrated"))
+          .font(.caption).foregroundStyle(.secondary)
       }.padding(18)
     }
   }
@@ -312,7 +361,7 @@ struct Inspector: View {
         let hi = [rect.maxX - 1, rect.maxY - 1, w, h][k]
         if hi > lo {
           control(
-            ["Trái", "Trên", "Phải", "Dưới"][k],
+            [tr("Trái", "Left"), tr("Trên", "Top"), tr("Phải", "Right"), tr("Dưới", "Bottom")][k],
             Binding(
               get: { v },
               set: { n in

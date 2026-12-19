@@ -3,22 +3,16 @@ import SwiftUI
 extension Studio {
   func capture(preview: Bool, batch: Bool = false) {
     guard job == nil else { return }
+    let mount = self.mount
     let resolution = preview ? previewDPI : dpi
     let brightness = preview ? 0 : scanBrightness
     let regions = batch ? candidates : [region]
-    let destinations: [URL]
-    if preview {
-      destinations = [preparePreview()]
-    } else {
-      guard !regions.isEmpty, regions.allSatisfy({ ScanArea.fits($0, dpi: resolution) }) else {
-        error = "Vùng quét quá lớn hoặc không hợp lệ."
-        return
-      }
-      guard let files = scanFiles(count: regions.count) else { return }
-      destinations = files
-    }
+    guard let destinations = scanFiles(preview: preview, regions: regions) else { return }
     error = nil
-    start(preview ? "Đang quét xem trước" : "Đang quét phim") {
+    let title =
+      preview
+      ? tr("Đang quét xem trước", "Scanning preview") : tr("Đang quét phim", "Scanning film")
+    start(title) {
       let start = CFAbsoluteTimeGetCurrent()
       var completed: [URL] = []
       defer {
@@ -30,44 +24,61 @@ extension Studio {
       try await self.quitMonitorIfRequested()
       for (i, file) in destinations.enumerated() {
         try Task.checkCancellation()
-        self.status =
+        let label =
           preview
-          ? "Xem trước · \(resolution) dpi"
-          : "Đang quét dải \(i+1)/\(destinations.count) · \(resolution) dpi"
+          ? tr("Xem trước", "Preview")
+          : tr(
+            "Đang quét dải \(i+1)/\(destinations.count)",
+            "Scanning strip \(i+1)/\(destinations.count)")
+        self.status = "\(label) · \(resolution) dpi"
         try await Scanner.capture(
           to: file, dpi: resolution, rect: preview ? nil : regions[i], preview: preview,
-          brightness: brightness)
+          brightness: brightness, mount: mount)
         completed.append(file)
       }
+      guard self.mount == mount else { return }
       self.elapsed = String(
-        format: "%.1f giây · %d dpi", CFAbsoluteTimeGetCurrent() - start, resolution)
-      if brightness != 0 { self.elapsed += " · Độ sáng máy \(brightness)" }
+        format: "%.1f s · %d dpi", CFAbsoluteTimeGetCurrent() - start, resolution)
+      if brightness != 0 { self.elapsed += " · TIFF \(brightness)" }
       if preview {
         try await self.usePreview(destinations[0], dpi: resolution)
+      } else if self.source != nil {
+        self.openWhenReady(destinations[0])
+        self.scanning = false
       } else {
-        self.status = "Đang tách khung"
+        self.status = tr("Đang tách khung", "Detecting frames")
         try await self.install(destinations[0])
         self.scanning = false
       }
     }
   }
 
-  private func preparePreview() -> URL {
+  private func clearPreview() {
     board = nil
     region = .zero
     candidates = []
     elapsed = ""
     previewClipped = false
-    return FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".tif")
+  }
+
+  func resetForMount(defaults: UserDefaults = .standard) {
+    clearPreview()
+    error = nil
+    dpi = mount == .glass ? 1200 : 2400
+    scanBrightness = mount == .glass ? 0 : -1
+    remembered = ScanArea.decode(
+      defaults.array(forKey: mount.areaKey) as? [Double] ?? [], mount: mount)
   }
 
   func usePreview(_ file: URL, dpi: Int) async throws {
+    let mount = self.mount
     let (image, areas, clipped) = try await background {
       let raster = try RasterIO.read(file)
-      let areas = BedDetector.regions(in: raster, dpi: dpi)
+      let areas = BedDetector.regions(in: raster, dpi: dpi, mount: mount)
       return (try RasterIO.cgImage(raster), areas, BedDetector.hasRedClipping(raster))
     }
     try Task.checkCancellation()
+    guard self.mount == mount else { return }
     previewClipped = clipped
     board = image
     boardDPI = dpi
@@ -75,13 +86,24 @@ extension Studio {
     region = areas.first ?? .zero
   }
 
-  func rememberArea() {
-    guard ScanArea.decode(ScanArea.values(region)) != nil else { return }
+  func rememberArea(defaults: UserDefaults = .standard) {
+    guard mount.contains(region) else { return }
     remembered = region
-    UserDefaults.standard.set(ScanArea.values(region), forKey: ScanArea.key)
+    defaults.set(ScanArea.values(region), forKey: mount.areaKey)
   }
 
-  private func scanFiles(count: Int) -> [URL]? {
+  private func scanFiles(preview: Bool, regions: [CGRect]) -> [URL]? {
+    if preview {
+      clearPreview()
+      return [
+        FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".tif")
+      ]
+    }
+    guard !regions.isEmpty, regions.allSatisfy({ ScanArea.fits($0, dpi: dpi, mount: mount) }) else {
+      error = tr("Vùng quét quá lớn hoặc không hợp lệ.", "The scan area is too large or invalid.")
+      return nil
+    }
+    let count = regions.count
     if count == 1 {
       let panel = NSSavePanel()
       panel.allowedContentTypes = [.tiff]
@@ -92,7 +114,7 @@ extension Studio {
     let panel = NSOpenPanel()
     panel.canChooseDirectories = true
     panel.canChooseFiles = false
-    panel.prompt = "Lưu các dải ở đây"
+    panel.prompt = tr("Lưu các dải ở đây", "Save Strips Here")
     guard panel.runModal() == .OK, let folder = panel.url else { return nil }
     let id = UUID().uuidString.prefix(8)
     return (1...count).map { folder.appendingPathComponent("GT-X900-\(id)-\($0).tif") }
@@ -101,9 +123,13 @@ extension Studio {
   private func quitMonitorIfRequested() async throws {
     guard releaseMonitor, let app = monitor else { return }
     guard app.terminate() else {
-      throw Scanner.Failure("Không thể thoát Epson Scanner Monitor.")
+      throw Scanner.Failure(
+        tr("Không thể thoát Epson Scanner Monitor.", "Could not quit Epson Scanner Monitor."))
     }
     for _ in 0..<40 where !app.isTerminated { try await Task.sleep(for: .milliseconds(100)) }
-    guard app.isTerminated else { throw Scanner.Failure("Epson Scanner Monitor vẫn đang chạy.") }
+    guard app.isTerminated else {
+      throw Scanner.Failure(
+        tr("Epson Scanner Monitor vẫn đang chạy.", "Epson Scanner Monitor is still running."))
+    }
   }
 }

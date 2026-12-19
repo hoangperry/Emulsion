@@ -261,9 +261,11 @@ func identifiesLostBlueEvenWhenFilmBaseIsUsable() throws {
     Strip(image: image, frames: [], clippedBase: high, clippedShadows: low).scanWarning
   }
   #expect(warning(high: false, low: false) == nil)
-  #expect(warning(high: true, low: false)?.contains("giảm độ sáng") == true)
-  #expect(warning(high: false, low: true)?.contains("tăng độ sáng") == true)
+  let decrease = tr("giảm độ sáng", "lower the TIFF brightness")
+  let increase = tr("tăng độ sáng", "raise the TIFF brightness")
+  #expect(warning(high: true, low: false)?.contains(decrease) == true)
+  #expect(warning(high: false, low: true)?.contains(increase) == true)
   let both = warning(high: true, low: true)
-  #expect(both?.contains("cả hai đầu") == true)
-  #expect(both?.contains("giảm độ sáng") == false && both?.contains("tăng độ sáng") == false)
+  #expect(both?.contains(tr("cả hai đầu", "both ends")) == true)
+  #expect(both?.contains(decrease) == false && both?.contains(increase) == false)
 }

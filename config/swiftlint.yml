@@ -15,6 +15,7 @@ trailing_comma:
 identifier_name:
   excluded:
     - '^id$'
+    - '^tr$'                # localized UI text
     - '^[xyuvwh]$'          # image dimensions and coordinates
     - '^[crgb]$'            # channel index and RGB samples
     - '^[ijkn]$'            # indices and counts

@@ -27,16 +27,19 @@ enum Proof {
     let changes =
       tone
       ? [
-        variant("Sáng", \.exposure, 2), variant("Tối", \.exposure, -2),
-        variant("Mềm", \.contrast, -1), variant("Gắt", \.contrast, 1),
-        variant("Nhạt", \.saturation, -2), variant("Đậm", \.saturation, 2),
+        variant(tr("Sáng", "Brighter"), \.exposure, 2),
+        variant(tr("Tối", "Darker"), \.exposure, -2),
+        variant(tr("Mềm", "Less Contrast"), \.contrast, -1),
+        variant(tr("Gắt", "More Contrast"), \.contrast, 1),
+        variant(tr("Nhạt", "Less Saturation"), \.saturation, -2),
+        variant(tr("Đậm", "More Saturation"), \.saturation, 2),
       ]
       : [
-        variant("Cyan", \.cyan, 1), variant("Đỏ", \.cyan, -1),
-        variant("Magenta", \.magenta, 1), variant("Lục", \.magenta, -1),
-        variant("Vàng", \.yellow, 1), variant("Lam", \.yellow, -1),
+        variant("Cyan", \.cyan, 1), variant(tr("Đỏ", "Red"), \.cyan, -1),
+        variant("Magenta", \.magenta, 1), variant(tr("Lục", "Green"), \.magenta, -1),
+        variant(tr("Vàng", "Yellow"), \.yellow, 1), variant(tr("Lam", "Blue"), \.yellow, -1),
       ]
-    return [("Hiện tại", base)] + changes
+    return [(tr("Hiện tại", "Current"), base)] + changes
   }
 }
 struct Snapshot: Equatable {
@@ -59,7 +62,13 @@ struct Snapshot: Equatable {
   var included: [Bool] = []
   var histogram: Histogram?
   var overview: CGImage?
-  var timing = ""
+  private var openMilliseconds: Double?
+  var timing: String {
+    guard let openMilliseconds else { return "" }
+    return String(
+      format: tr("Mở và tách khung · %.0f ms", "Open and detect frames · %.0f ms"), openMilliseconds
+    )
+  }
   var reference: CGImage?
   var referenceIndex = -1
   var prior: Adjust?
@@ -81,6 +90,8 @@ struct Snapshot: Equatable {
   var status = ""
   var error: String?
   var scanning = false
+  var panel: StudioPanel?
+  var pendingImage: URL?
   var releaseMonitor = false
   static let monitorID = "com.epson.scannermonitor"
   var monitor: NSRunningApplication? {
@@ -100,6 +111,9 @@ struct Snapshot: Equatable {
   var board: CGImage?
   var region = CGRect.zero
   var dpi = 1200
+  var mount: ScanMount = .glass {
+    didSet { if oldValue != mount { resetForMount() } }
+  }
   var scanBrightness = 0
   var adjust: Adjust {
     get { edits.indices.contains(index) ? edits[index] : Adjust() }
@@ -126,10 +140,10 @@ struct Snapshot: Equatable {
   func open() {
     let panel = NSOpenPanel()
     panel.allowedContentTypes = [.tiff, .png, .jpeg]
-    if panel.runModal() == .OK, let url = panel.url { load(url) }
+    if panel.runModal() == .OK, let url = panel.url { openWhenReady(url) }
   }
   func load(_ url: URL, recipe: URL? = nil) {
-    start("Đang tách khung") {
+    start(tr("Đang tách khung", "Detecting frames")) {
       try await self.install(url)
       if let recipe { try await self.applyRecipe(recipe) }
     }
@@ -150,8 +164,7 @@ struct Snapshot: Equatable {
     let initial = Array(repeating: Adjust(negative: !positive), count: roll.frames.count)
     let images = try await RenderPool.thumbnails(roll, frames: roll.frames, edits: initial)
     try Task.checkCancellation()
-    timing = String(
-      format: "Mở và tách khung · %.0f ms", (CFAbsoluteTimeGetCurrent() - started) * 1000)
+    openMilliseconds = (CFAbsoluteTimeGetCurrent() - started) * 1000
     originalThumbs = images
     overview = nil
     initialAdjust = Adjust(negative: !positive)
@@ -201,12 +214,12 @@ struct Snapshot: Equatable {
     let panel = NSOpenPanel()
     panel.canChooseDirectories = true
     panel.canChooseFiles = false
-    panel.prompt = "Xuất vào đây"
+    panel.prompt = tr("Xuất vào đây", "Export Here")
     guard panel.runModal() == .OK, let folder = panel.url else { return }
     let indices = selected ? selectedIndices : (all ? Array(frames.indices) : [index])
     let base = source.deletingPathExtension().lastPathComponent
     let destination = folder.appendingPathComponent(base + "-" + UUID().uuidString.prefix(6))
-    start("Đang xuất ảnh") {
+    start(tr("Đang xuất ảnh", "Exporting images")) {
       try await self.export(indices: indices, jpeg: jpeg, to: destination)
       NSWorkspace.shared.open(destination)
     }
@@ -225,7 +238,7 @@ struct Snapshot: Equatable {
     defer { if manager.fileExists(atPath: temp.path) { try? manager.removeItem(at: temp) } }
     for i in indices {
       try Task.checkCancellation()
-      status = "Đang xuất khung \(i+1)"
+      status = tr("Đang xuất khung \(i+1)", "Exporting frame \(i+1)")
       try await background {
         let result = try ColorEngine.render(strip, frame: frames[i], adjust: edits[i], maxSide: 0)
         let name = String(format: "%02d", i + 1) + (frames[i].partial ? "-partial" : "")
@@ -242,7 +255,7 @@ struct Snapshot: Equatable {
     guard panel.runModal() == .OK, let file = panel.url else { return }
     let frame = frames[index]
     let value = adjust
-    start("Đang so khớp với bản lab") {
+    start(tr("Đang so khớp với bản lab", "Matching the lab scan")) {
       let (match, preview) = try await background {
         let other = try RasterIO.read(file)
         let fit = try ReferenceMatch.fit(strip, frame: frame, adjust: value, reference: other)

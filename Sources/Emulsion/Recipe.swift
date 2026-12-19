@@ -19,7 +19,12 @@ struct Recipe: Codable {
       areas.allSatisfy({
         $0.size.width >= 1 && $0.size.height >= 1 && bounds.contains($0)
       })
-    else { throw Scanner.Failure("Công thức không hợp lệ hoặc kích thước ảnh không khớp.") }
+    else {
+      throw Scanner.Failure(
+        tr(
+          "Công thức không hợp lệ hoặc kích thước ảnh không khớp.",
+          "The recipe is invalid or the image dimensions don’t match."))
+    }
   }
   static func encode(_ image: Raster, _ frames: [Frame], _ edits: [Adjust], _ included: [Bool])
     throws -> Data
@@ -106,14 +111,17 @@ extension Studio {
     let panel = NSOpenPanel()
     panel.allowedContentTypes = [.json]
     guard panel.runModal() == .OK, let file = panel.url else { return }
-    start("Đang nạp công thức") { try await self.applyRecipe(file) }
+    start(tr("Đang nạp công thức", "Loading recipe")) { try await self.applyRecipe(file) }
   }
 
   func applyRecipe(_ file: URL) async throws {
     guard let strip, file.isFileURL, file.pathExtension.lowercased() == "json",
       try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
     else {
-      throw Scanner.Failure("Chọn tệp JSON chứa công thức của dải phim.")
+      throw Scanner.Failure(
+        tr(
+          "Chọn tệp JSON chứa công thức của dải phim.", "Choose the JSON recipe for this filmstrip."
+        ))
     }
     let recipe = try await background {
       let handle = try FileHandle(forReadingFrom: file)
