@@ -214,6 +214,17 @@ struct Workspace: View {
       Button(tr("Cả dải · JPEG", "Entire Strip · JPEG")) {
         studio.save(all: true, format: .jpeg)
       }
+      Divider()
+      let first = studio.filmLabel.exportNumber(at: 0, count: studio.frames.count)
+      let last = studio.filmLabel.exportNumber(
+        at: max(0, studio.frames.count - 1), count: studio.frames.count)
+      let range = String(format: "%02d → %02d", first, last)
+      Toggle(
+        tr("Đặt tên theo số phim", "Use film numbers") + "  ·  " + range,
+        isOn: $studio.useFilmNumbers)
+      Button(tr("Chỉnh số trong Bảng ảnh…", "Set numbers in Contact Sheet…")) {
+        studio.panel = .contact
+      }
     }.fixedSize().disabled(studio.strip == nil)
   }
 }

@@ -16,7 +16,10 @@ extension ContactSheet {
     if film {
       page.filmHeader(title: title, count: tiles.count, stock: label.stock)
       if !scannedEdges || fullRoll {
-        for band in layout.strips { page.punch(band, pitch: layout.pitch, base: base) }
+        let originals = scannedEdges ? places.map { layout.filmCell(at: $0) } : []
+        for band in layout.strips {
+          page.punch(band, pitch: layout.pitch, base: base, originals: originals)
+        }
       }
     } else {
       page.header(title: title, count: tiles.count)
@@ -25,7 +28,7 @@ extension ContactSheet {
       try Task.checkCancellation()
       let position = places[index]
       let box = layout.boxes[position]
-      page.draw(tile, in: fullRoll ? rollBox(tile, in: box) : box)
+      page.draw(tile, in: fullRoll ? rollBox(tile, at: position) : box)
       if scannedEdges { continue }
       if film {
         try page.edgeMark(
@@ -44,21 +47,19 @@ extension ContactSheet {
   private func positions(_ label: FilmLabel) throws -> [Int] {
     guard label.isValid else { throw CocoaError(.fileReadCorruptFile) }
     if !fullRoll { return Array(tiles.indices) }
+    return try filmNumbers(label).map { label.descending ? 40 - $0 : $0 - 1 }
+  }
+
+  func filmNumbers(_ label: FilmLabel) throws -> [Int] {
     return try tiles.map { tile in
       let number = label.number(at: tile.number - 1)
       guard (1...40).contains(number) else { throw RollNumberError() }
-      return label.descending ? 40 - number : number - 1
+      return number
     }
   }
 
-  private func rollBox(_ tile: Tile, in box: CGRect) -> CGRect {
-    if scannedEdges {
-      let w = layout.pitch * 8
-      let h = layout.pitch * 7.32
-      return CGRect(
-        x: (box.midX - w / 2).rounded(), y: (box.midY - h / 2).rounded(),
-        width: w.rounded(), height: h.rounded())
-    }
+  func rollBox(_ tile: Tile, at position: Int) -> CGRect {
+    let box = scannedEdges ? layout.filmCell(at: position) : layout.boxes[position]
     let ratio = tile.dimensions.width / tile.dimensions.height
     let w = min(box.width, box.height * ratio)
     let h = min(box.height, box.width / ratio)

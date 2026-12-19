@@ -91,7 +91,7 @@ struct ContactSheet: Sendable {
       indices.allSatisfy(frames.indices.contains), Set(indices).count == indices.count
     else { throw CocoaError(.fileReadCorruptFile) }
     guard !fullRoll || style == .filmstrip else { throw CocoaError(.fileReadCorruptFile) }
-    let reversed = scannedEdges && reverseStrip
+    let reversed = style == .filmstrip && reverseStrip
     let order = reversed ? Array(indices.reversed()) : indices
     let film: ScannedFilm?
     if scannedEdges {
@@ -106,7 +106,7 @@ struct ContactSheet: Sendable {
     let direction =
       film?.orientation
       ?? ScannedFilm.orientation(
-        frames, horizontal: strip.image.width >= strip.image.height, reversed: false)
+        frames, horizontal: strip.image.width >= strip.image.height, reversed: reversed)
     let bounds = CGRect(x: 0, y: 0, width: strip.image.width, height: strip.image.height)
     let sources = try order.enumerated().map { offset, i in
       guard !frames[i].rect.isEmpty, bounds.contains(frames[i].rect), edits[i].isValid
@@ -115,7 +115,8 @@ struct ContactSheet: Sendable {
       return Source(
         frame: film?.exposures[offset] ?? frames[i], edit: edits[i],
         direction: aligned ? direction : nil, negative: negative,
-        number: fullRoll && reversed ? frames.count - i : i + 1)
+        number: FilmLabel.stripIndex(
+          i, count: frames.count, reversed: reversed && (fullRoll || !scannedEdges)) + 1)
     }
     let grid = try Self.layout(sources, style: style, scanned: scannedEdges, fullRoll: fullRoll)
     self.negative = negative
@@ -198,7 +199,8 @@ struct ContactSheet: Sendable {
     // Keep the scanner's film mask intact. Only an imported positive needs a simulated negative.
     let source = Adjust(turns: edit.turns, mirrored: edit.mirrored, negative: false)
     let image = try ColorEngine.render(
-      strip, frame: frame, adjust: negative && edit.negative ? source : edit, maxSide: maxSide)
+      strip, frame: frame, adjust: negative && edit.negative ? source : edit, maxSide: maxSide,
+      averageArea: true)
     guard negative && !edit.negative else { return image }
     return Raster(
       width: image.width, height: image.height, pixels: image.pixels.map { UInt16.max - $0 })

@@ -2,6 +2,10 @@ import CoreGraphics
 import Foundation
 
 extension ContactSheetLayout {
+  func filmCell(at position: Int) -> CGRect {
+    slots[position].insetBy(dx: -pitch * 0.22, dy: -pitch * 1.14)
+  }
+
   init(film aspects: [CGFloat], fullRoll: Bool = false) {
     let rows = fullRoll ? 7 : Int(sqrt(CGFloat(aspects.count)).rounded())
     let usable = Self.width - Self.margin * 2
@@ -76,7 +80,7 @@ extension ContactSheetPrint {
       tracking: 2, alignRight: true)
   }
 
-  func punch(_ band: CGRect, pitch: CGFloat, base: FilmBase?) {
+  func punch(_ band: CGRect, pitch: CGFloat, base: FilmBase?, originals: [CGRect]) {
     let path = CGMutablePath()
     path.addRect(band)
     let count = Int((band.width / pitch).rounded())
@@ -84,6 +88,7 @@ extension ContactSheetPrint {
     let radius = spacing * 0.052
     for i in 0..<count {
       let x = band.minX + (CGFloat(i) + 0.295) * spacing
+      if originals.contains(where: { $0.contains(CGPoint(x: x, y: band.midY)) }) { continue }
       for y in [band.minY + 0.68 * pitch, band.maxY - 0.68 * pitch] {
         let hole = CGRect(x: x, y: y - pitch * 0.26, width: spacing * 0.41, height: pitch * 0.52)
         path.addRoundedRect(in: hole, cornerWidth: radius, cornerHeight: radius)

@@ -68,6 +68,9 @@ enum ExportFormat: Sendable {
   var source: URL?
   var strip: Strip?
   var filmLabel = FilmLabel()
+  var useFilmNumbers = false
+  var proofRoll = ProofRoll()
+  var proofTitle = ""
   var frames: [Frame] = []
   var edits: [Adjust] = []
   var thumbs: [CGImage?] = []
@@ -206,6 +209,7 @@ enum ExportFormat: Sendable {
     source = url
     strip = roll
     filmLabel = FilmLabel()
+    useFilmNumbers = false
     frames = roll.frames
     thumbs = images.map { $0 }
     edits = initial
@@ -274,20 +278,30 @@ extension Studio {
     let frames = self.frames
     let edits = self.edits
     guard let strip, destination.isFileURL, !indices.isEmpty, frames.count == edits.count,
-      indices.allSatisfy(frames.indices.contains)
+      indices.allSatisfy(frames.indices.contains), Set(indices).count == indices.count
     else { throw CocoaError(.fileWriteUnknown) }
+    let numbers = indices.map {
+      useFilmNumbers ? filmLabel.exportNumber(at: $0, count: frames.count) : $0 + 1
+    }
+    guard !useFilmNumbers || (filmLabel.isValid && numbers.allSatisfy((0...99).contains)) else {
+      throw Scanner.Failure(
+        tr(
+          "Số khung phải từ 00 đến 99. Sửa số trong Bảng ảnh hoặc tắt đặt tên theo phim.",
+          "Film numbers must be 00–99. Adjust numbering in Contact Sheet or turn off Use film numbers."
+        ))
+    }
     let manager = FileManager.default
     let temp = destination.deletingLastPathComponent().appendingPathComponent(
       ".emulsion-" + UUID().uuidString)
     try manager.createDirectory(
       at: temp, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     defer { if manager.fileExists(atPath: temp.path) { try? manager.removeItem(at: temp) } }
-    for i in indices {
+    for (i, number) in zip(indices, numbers) {
       try Task.checkCancellation()
-      status = tr("Đang xuất khung \(i+1)", "Exporting frame \(i+1)")
+      status = tr("Đang xuất khung \(number)", "Exporting frame \(number)")
       try await background {
         let result = try ColorEngine.render(strip, frame: frames[i], adjust: edits[i], maxSide: 0)
-        let name = String(format: "%02d", i + 1) + (frames[i].partial ? "-partial" : "")
+        let name = String(format: "%02d", number) + (frames[i].partial ? "-partial" : "")
         for ext in format.extensions {
           try Task.checkCancellation()
           try RasterIO.write(result, to: temp.appendingPathComponent(name + "." + ext))

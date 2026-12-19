@@ -32,6 +32,27 @@ struct ContactSheetTests {
     }
   }
 
+  @Test func thinLinesAverageWithinEachCropWithoutSamplingItsNeighbors() throws {
+    let image = Raster(
+      width: 8, height: 4,
+      pixels: (0..<32).flatMap { i -> [UInt16] in
+        let x = i % 8
+        if x == 0 || x == 7 { return [65535, 65535, 65535] }
+        let value: UInt16 = x.isMultiple(of: 2) ? 60000 : 0
+        return [value, 0, 3000]
+      })
+    let crop = Frame(rect: CGRect(x: 1, y: 0, width: 6, height: 4))
+    let scan = Strip(image: image, frames: [crop])
+    let proof = try ContactSheet.raster(
+      scan, frame: crop, edit: Adjust(turns: 1, negative: false), negative: false, maxSide: 3)
+    #expect(proof.width == 2 && proof.height == 3)
+    #expect(proof.pixels == Array(repeating: [UInt16(30000), 0, 3000], count: 6).flatMap { $0 })
+    let fractional = try ContactSheet.raster(
+      scan, frame: crop, edit: Adjust(negative: false), negative: false, maxSide: 4)
+    #expect(fractional.width == 4 && fractional.height == 3)
+    #expect([0, 3, 6, 9].map { fractional.pixels[$0] } == [20000, 20000, 40000, 40000])
+  }
+
   @Test func selectionKeepsNumbersAndRejectsInvalidInput() throws {
     let frames = [frame, frame, Frame(rect: frame.rect, partial: true)]
     let edits = [Adjust(), Adjust(), Adjust(turns: 1, negative: false)]

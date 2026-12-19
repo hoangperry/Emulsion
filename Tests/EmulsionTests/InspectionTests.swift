@@ -48,6 +48,41 @@ struct InspectionTests {
     #expect(!studio.actualPixels)
   }
 
+  @Test @MainActor func filmNumbersKeepGapsAndValidateBeforeWriting() async throws {
+    let studio = sample()
+    let manager = FileManager.default
+    let parent = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try manager.createDirectory(at: parent, withIntermediateDirectories: false)
+    defer { try? manager.removeItem(at: parent) }
+    let folder = parent.appendingPathComponent("dual")
+    studio.frames.append(studio.frames[0])
+    studio.frames.append(Frame(rect: studio.frames[0].rect, partial: true))
+    studio.edits += [studio.edits[0], studio.edits[0]]
+    #expect(!studio.useFilmNumbers)
+    studio.useFilmNumbers = true
+    for first in [1, 99] {
+      studio.filmLabel = FilmLabel(first: first, descending: first == 1)
+      await #expect(throws: (any Error).self) {
+        try await studio.export(indices: [0, 2], format: .both, to: folder)
+      }
+    }
+    studio.filmLabel = FilmLabel(first: 2, descending: true)
+    await #expect(throws: (any Error).self) {
+      try await studio.export(indices: [0, 0], format: .both, to: folder)
+    }
+    #expect(try manager.contentsOfDirectory(atPath: parent.path).isEmpty)
+    try await studio.export(indices: [0, 2], format: .both, to: folder)
+    let files = try manager.contentsOfDirectory(atPath: folder.path).sorted()
+    #expect(files == ["00-partial.jpg", "00-partial.tif", "02.jpg", "02.tif"])
+    studio.filmLabel = FilmLabel(first: 4, reversed: true)
+    let reverse = parent.appendingPathComponent("reverse")
+    try await studio.export(indices: [0, 2], format: .jpeg, to: reverse)
+    #expect(
+      try manager.contentsOfDirectory(atPath: reverse.path).sorted() == [
+        "04-partial.jpg", "06.jpg",
+      ])
+  }
+
   @Test @MainActor func pairedExportPreservesMetadataAndPublishesAtomically() async throws {
     let studio = sample()
     let manager = FileManager.default

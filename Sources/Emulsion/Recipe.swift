@@ -5,6 +5,24 @@ struct FilmLabel: Equatable, Codable, Sendable {
   var stock = ""
   var first = 1
   var descending = false
+  var reversed: Bool?
+
+  var stockText: String {
+    get { stock }
+    set {
+      stock = String(
+        newValue.components(separatedBy: .newlines.union(.controlCharacters))
+          .joined(separator: " ").prefix(40))
+    }
+  }
+
+  static func stripIndex(_ index: Int, count: Int, reversed: Bool) -> Int {
+    reversed ? count - 1 - index : index
+  }
+
+  func exportNumber(at index: Int, count: Int) -> Int {
+    number(at: Self.stripIndex(index, count: count, reversed: reversed == true))
+  }
 
   var isValid: Bool {
     (0...99).contains(first) && stock.count <= 40

@@ -116,8 +116,7 @@ struct ScannedFilmTests {
     let roll = try ContactSheet(
       strip: scan, frames: frames, edits: flipped, indices: selected,
       negative: true, style: .filmstrip, scannedEdges: true, fullRoll: true)
-    #expect(roll.base != nil)
-    #expect(try roll.render(title: "Roll", label: FilmLabel(first: 4)).width == 3600)
+    try verifyRollGeometry(roll)
     let page = try sheet.render(title: "Scanned edges")
     #expect(page.width == 3600 && page.height <= 4800)
     #expect(!ScannedFilm.available(strip: scan, frames: frames, edits: edits, indices: [6]))
@@ -127,5 +126,15 @@ struct ScannedFilmTests {
       !ScannedFilm.available(
         strip: scan, frames: frames, edits: frames.map { _ in Adjust(negative: false) },
         indices: selected))
+  }
+
+  private func verifyRollGeometry(_ roll: ContactSheet) throws {
+    #expect(roll.base != nil)
+    for tile in roll.tiles {
+      let box = roll.rollBox(tile, at: tile.number + 2)
+      let ratio = tile.dimensions.width / tile.dimensions.height
+      #expect(abs(box.width / box.height - ratio) < 0.00001)
+    }
+    #expect(try roll.render(title: "Roll", label: FilmLabel(first: 4)).width == 3600)
   }
 }
