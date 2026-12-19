@@ -19,6 +19,7 @@ struct Strip: Sendable {
   let frames: [Frame]
   var corrected = false
   var clippedBase = false
+  var clippedShadows = false
 }
 struct FilmBase: Sendable, Equatable, Codable {
   let red: UInt16

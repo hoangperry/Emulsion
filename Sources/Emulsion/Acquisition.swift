@@ -4,13 +4,11 @@ extension Studio {
   func capture(preview: Bool, batch: Bool = false) {
     guard job == nil else { return }
     let resolution = preview ? previewDPI : dpi
+    let brightness = preview ? 0 : scanBrightness
     let regions = batch ? candidates : [region]
     let destinations: [URL]
     if preview {
-      clearPreview()
-      destinations = [
-        FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".tif")
-      ]
+      destinations = [preparePreview()]
     } else {
       guard !regions.isEmpty, regions.allSatisfy({ ScanArea.fits($0, dpi: resolution) }) else {
         error = "Vùng quét quá lớn hoặc không hợp lệ."
@@ -37,11 +35,13 @@ extension Studio {
           ? "Xem trước · \(resolution) dpi"
           : "Đang quét dải \(i+1)/\(destinations.count) · \(resolution) dpi"
         try await Scanner.capture(
-          to: file, dpi: resolution, rect: preview ? nil : regions[i], preview: preview)
+          to: file, dpi: resolution, rect: preview ? nil : regions[i], preview: preview,
+          brightness: brightness)
         completed.append(file)
       }
       self.elapsed = String(
         format: "%.1f giây · %d dpi", CFAbsoluteTimeGetCurrent() - start, resolution)
+      if brightness != 0 { self.elapsed += " · Độ sáng máy \(brightness)" }
       if preview {
         try await self.usePreview(destinations[0], dpi: resolution)
       } else {
@@ -52,12 +52,13 @@ extension Studio {
     }
   }
 
-  private func clearPreview() {
+  private func preparePreview() -> URL {
     board = nil
     region = .zero
     candidates = []
     elapsed = ""
     previewClipped = false
+    return FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".tif")
   }
 
   func usePreview(_ file: URL, dpi: Int) async throws {

@@ -214,6 +214,21 @@ struct Busy: View {
     }
   }
 }
+extension Strip {
+  var scanWarning: String? {
+    switch (clippedBase, clippedShadows) {
+    case (true, true):
+      "Mất chi tiết ở cả hai đầu dải sáng. Kiểm tra khe hiệu chuẩn và vị trí kính ANR."
+    case (false, true):
+      "Dải phim có kênh màu gần 0 ở vùng đậm. Thử tăng độ sáng TIFF về mức gốc."
+    case (true, false):
+      "Nền phim bão hòa kênh đỏ. Kiểm tra khe hiệu chuẩn hoặc giảm độ sáng TIFF khi quét lại."
+    case (false, false):
+      nil
+    }
+  }
+}
+
 struct Inspector: View {
   @Bindable var studio: Studio
   var body: some View {
@@ -230,14 +245,11 @@ struct Inspector: View {
           }.help("Xoay 90°")
         }
         if studio.frames[studio.index].partial {
-          Text("Khung thiếu một phần").foregroundStyle(amber)
+          Text("Khung có thể thiếu mép").foregroundStyle(amber)
         }
-        if studio.strip?.clippedBase == true {
-          Label(
-            "Kênh đỏ bão hòa ở nền phim. Kiểm tra khe hiệu chuẩn khi quét lại.",
-            systemImage: "exclamationmark.triangle"
-          )
-          .font(.caption).foregroundStyle(amber).fixedSize(horizontal: false, vertical: true)
+        if let warning = studio.strip?.scanWarning {
+          Label(warning, systemImage: "exclamationmark.triangle")
+            .font(.caption).foregroundStyle(amber).fixedSize(horizontal: false, vertical: true)
         }
         if let graph = studio.histogram { LevelsGraph(data: graph) }
         Toggle(

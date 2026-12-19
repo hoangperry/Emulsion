@@ -3,16 +3,18 @@ import Testing
 
 @testable import Emulsion
 
-private func makeNegative(horizontal: Bool, slope: Double) -> Raster {
-  let width = horizontal ? 505 : 180
-  let height = horizontal ? 180 : 505
+private func makeNegative(horizontal: Bool, slope: Double, length: Int = 505, offset: Int = 0)
+  -> Raster
+{
+  let width = horizontal ? length : 180
+  let height = horizontal ? 180 : length
   var pixels = [UInt16](repeating: 65535, count: width * height * 3)
   for y in 0..<height {
     for x in 0..<width {
       let u = Double((horizontal ? y : x) - 90)
       let v = Double((horizontal ? x : y) - 252)
       let distance = abs(u - slope * v)
-      let position = v + slope * u + 252
+      let position = v + slope * u + 252 + Double(offset)
       guard distance < 70, position >= 8 else { continue }
       let phase = (position - 8).truncatingRemainder(dividingBy: 152)
       if distance > 52, distance < 61, phase.truncatingRemainder(dividingBy: 19) < 8 { continue }
@@ -195,4 +197,73 @@ func separatesRemountedStrip() throws {
   }.sorted()
   let spread = reds[reds.count - 3] - reds[2]
   #expect(spread < 2400)
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["EMULSION_EDGE_FIXTURE"] != nil))
+func flagsNearlyCompleteExposureThatRunsOffTheBed() throws {
+  let path = try #require(ProcessInfo.processInfo.environment["EMULSION_EDGE_FIXTURE"])
+  let strip = StripDetector.detect(try RasterIO.read(URL(fileURLWithPath: path)))
+  try #require(strip.frames.count == 6)
+  #expect(strip.frames.map(\.partial) == [false, false, false, false, false, true])
+  let last = try #require(strip.frames.last)
+  #expect(last.rect.height > 1650)
+  #expect(last.rect.height < strip.frames[4].rect.height)
+}
+
+@Test(arguments: [false, true])
+func comparesEdgeFramesToTheInteriorExposures(horizontal: Bool) {
+  let clipped = StripDetector.detect(makeNegative(horizontal: horizontal, slope: 0, length: 452))
+  let complete = StripDetector.detect(makeNegative(horizontal: horizontal, slope: 0, length: 462))
+  #expect(clipped.frames.map(\.partial) == [false, false, true])
+  #expect(complete.frames.map(\.partial) == [false, false, false])
+}
+
+@Test(arguments: [false, true])
+func detectsShorterFrameWhenBothEndsTouchTheBed(horizontal: Bool) {
+  let strip = StripDetector.detect(
+    makeNegative(horizontal: horizontal, slope: 0, length: 287, offset: 12))
+  #expect(strip.frames.map(\.partial) == [false, true])
+  let full = StripDetector.detect(
+    makeNegative(horizontal: horizontal, slope: 0, length: 296, offset: 12))
+  #expect(full.frames.map(\.partial) == [false, false])
+}
+
+@Test(arguments: [false, true])
+func warnsAboutClippedDenseFilmAwayFromTheGaps(horizontal: Bool) {
+  let input = makeNegative(horizontal: horizontal, slope: 0)
+  let original = StripDetector.detect(input).clippedShadows
+  #expect(!original)
+  var pixels = input.pixels
+  for v in 38...105 {
+    for u in 70...94 {
+      let index = horizontal ? u * input.width + v : v * input.width + u
+      pixels[index * 3 + 2] = 0
+    }
+  }
+  let clipped = Raster(width: input.width, height: input.height, pixels: pixels)
+  let low = StripDetector.detect(clipped).clippedShadows
+  #expect(low)
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["EMULSION_LOW_FIXTURE"] != nil))
+func identifiesLostBlueEvenWhenFilmBaseIsUsable() throws {
+  let file = try #require(ProcessInfo.processInfo.environment["EMULSION_LOW_FIXTURE"])
+  let strip = StripDetector.detect(try RasterIO.read(URL(fileURLWithPath: file)))
+  let (count, high, low) = (strip.frames.count, strip.clippedBase, strip.clippedShadows)
+  #expect(count == 6)
+  #expect(!high)
+  #expect(low)
+}
+
+@Test func warnsAboutBothLimitsWithoutSuggestingAConflictingAdjustment() {
+  let image = makeNegative(horizontal: false, slope: 0)
+  func warning(high: Bool, low: Bool) -> String? {
+    Strip(image: image, frames: [], clippedBase: high, clippedShadows: low).scanWarning
+  }
+  #expect(warning(high: false, low: false) == nil)
+  #expect(warning(high: true, low: false)?.contains("giảm độ sáng") == true)
+  #expect(warning(high: false, low: true)?.contains("tăng độ sáng") == true)
+  let both = warning(high: true, low: true)
+  #expect(both?.contains("cả hai đầu") == true)
+  #expect(both?.contains("giảm độ sáng") == false && both?.contains("tăng độ sáng") == false)
 }

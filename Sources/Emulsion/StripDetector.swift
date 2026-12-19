@@ -7,8 +7,12 @@ enum StripDetector {
     let horizontal = input.width > input.height
     let width = min(input.width, input.height)
     let length = max(input.width, input.height)
-    guard width >= 40, length > width * 5 / 3,
-      let film = estimate(input, width, length, horizontal)
+    // Two frames with bed margins can be as wide as a single 3:2 photograph.
+    // In that range, require visible margins and room for two exposures.
+    guard width >= 40, length > width * 4 / 3,
+      let film = estimate(input, width, length, horizontal),
+      length > width * 5 / 3
+        || (film.width < 0.9 * Double(width) && Double(length) >= 1.8 * film.width)
     else { return fallback }
     let radius = Int(film.width * 0.333)
     let center = Int(film.center.rounded())
@@ -21,21 +25,54 @@ enum StripDetector {
       return fallback
     }
     let margin = Int(ceil(abs(film.slope) * Double(radius + abs(center - width / 2))))
+    let typical = frameLength(rows, valid: margin..<(length - margin), diameter: film.width)
     let frames = rows.map { interval in
       let row = interval.clamped(to: margin..<(length - margin))
       let rect =
         horizontal
         ? CGRect(x: row.lowerBound, y: span.lowerBound, width: row.count, height: span.count)
         : CGRect(x: span.lowerBound, y: row.lowerBound, width: span.count, height: row.count)
-      return Frame(rect: rect, partial: Double(row.count) < film.width * 0.91)
+      let touchesEdge = row.lowerBound == margin || row.upperBound == length - margin
+      let truncated = touchesEdge && typical - row.count > max(2, typical / 100)
+      return Frame(rect: rect, partial: truncated || Double(row.count) < film.width * 0.91)
     }
     let clipped = FlatField.hasClippedBase(image, rows: rows, span: span, horizontal: horizontal)
+    let low = frames.contains { hasClippedShadows(image, rect: $0.rect) }
     if let balanced = FlatField.compensate(
       image, rows: rows, span: span, horizontal: horizontal, slope: film.slope)
     {
-      return Strip(image: balanced, frames: frames, corrected: true, clippedBase: clipped)
+      return Strip(
+        image: balanced, frames: frames, corrected: true, clippedBase: clipped, clippedShadows: low)
     }
-    return Strip(image: image, frames: frames, clippedBase: clipped)
+    return Strip(image: image, frames: frames, clippedBase: clipped, clippedShadows: low)
+  }
+
+  // Prefer both boundaries. If a tightly cropped pair runs off both ends,
+  // the longer plausible exposure provides a lower bound on full length.
+  private static func frameLength(
+    _ rows: [Range<Int>], valid: Range<Int>, diameter: Double
+  ) -> Int {
+    let plausible = rows.filter { (0.91...1.2).contains(Double($0.count) / diameter) }
+    let interior = plausible.filter {
+      $0.lowerBound > valid.lowerBound && $0.upperBound < valid.upperBound
+    }.map(\.count).sorted()
+    return interior.isEmpty ? plausible.map(\.count).max() ?? 0 : interior[interior.count / 2]
+  }
+
+  // Check the scan before flat-field correction and before negative inversion.
+  // Ignore dust-sized black spots, but flag a channel near zero over 1% of a frame.
+  private static func hasClippedShadows(_ image: Raster, rect: CGRect) -> Bool {
+    let step = max(1, Int(max(rect.width, rect.height)) / 120)
+    var low = SIMD3<Int>.zero
+    var count = 0
+    for y in stride(from: Int(rect.minY), to: Int(rect.maxY), by: step) {
+      for x in stride(from: Int(rect.minX), to: Int(rect.maxX), by: step) {
+        let offset = 3 * (y * image.width + x)
+        for c in 0..<3 where image.pixels[offset + c] <= 16 { low[c] += 1 }
+        count += 1
+      }
+    }
+    return low.max() * 100 > count
   }
 
   private struct Edge {

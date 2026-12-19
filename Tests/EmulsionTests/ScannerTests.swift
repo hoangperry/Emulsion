@@ -86,3 +86,29 @@ func scannerFullArea(dpi: Int) throws {
     }
   }
 }
+
+@Test(arguments: [-2, -1, 0])
+func adjustsScannerBrightnessOnlyForFullDepthTIFF(brightness: Int) throws {
+  let rect = CGRect(x: 100.987, y: 22.755, width: 52.027, height: 231.245)
+  let options = try Scanner.arguments(dpi: 1200, rect: rect, brightness: brightness)
+  let preview = try Scanner.arguments(dpi: 75, rect: nil, preview: true, brightness: brightness)
+  #expect(!preview.contains("--brightness"))
+  #expect(options.contains("16"))
+  if brightness == 0 {
+    let defaults = try Scanner.arguments(dpi: 1200, rect: rect)
+    #expect(options == defaults)
+    #expect(!options.contains("--brightness"))
+  } else {
+    let index = try #require(options.firstIndex(of: "--brightness"))
+    #expect(options[index + 1] == String(brightness))
+    let geometry = try #require(options.firstIndex(of: "-l"))
+    #expect(index < geometry)
+  }
+}
+
+@Test(arguments: [-3, 1, Int.max])
+func rejectsUnknownTIFFBrightness(value: Int) {
+  #expect(throws: Scanner.Failure.self) {
+    try Scanner.arguments(dpi: 1200, rect: nil, brightness: value)
+  }
+}

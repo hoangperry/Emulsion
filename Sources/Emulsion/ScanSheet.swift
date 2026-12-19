@@ -63,6 +63,19 @@ struct ScanSheet: View {
           Picker("Độ phân giải", selection: $studio.dpi) {
             ForEach([600, 1200, 2400, 3200], id: \.self) { Text("\($0) dpi").tag($0) }
           }
+          HStack {
+            Text("Độ sáng TIFF")
+            Picker("Độ sáng máy khi quét TIFF", selection: $studio.scanBrightness) {
+              Text("Gốc").tag(0)
+              Text("−1").tag(-1)
+              Text("−2").tag(-2)
+            }.labelsHidden().pickerStyle(.segmented)
+          }
+          .help("Chỉ áp dụng khi quét TIFF. Thử giảm một nấc nếu nền phim bị bão hòa.")
+          if studio.scanBrightness == -2 {
+            Text("Mức −2 có thể mất chi tiết ở vùng phim đậm. Nên thử −1 trước.")
+              .font(.caption).foregroundStyle(amber).fixedSize(horizontal: false, vertical: true)
+          }
           let fits = ScanArea.fits(studio.region, dpi: studio.dpi)
           if !studio.region.isEmpty && !fits {
             Text("Thu nhỏ vùng hoặc giảm dpi.").font(.caption).foregroundStyle(amber)
@@ -85,7 +98,7 @@ struct ScanSheet: View {
       }
       if studio.previewClipped {
         Label(
-          "Kênh đỏ chạm trần. Kiểm tra khe hiệu chuẩn và kính ANR trước khi quét TIFF.",
+          "Kênh đỏ chạm trần khi xem trước. Kiểm tra khe hiệu chuẩn hoặc giảm độ sáng TIFF.",
           systemImage: "exclamationmark.triangle"
         )
         .font(.callout).foregroundStyle(amber)

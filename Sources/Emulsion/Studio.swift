@@ -100,6 +100,7 @@ struct Snapshot: Equatable {
   var board: CGImage?
   var region = CGRect.zero
   var dpi = 1200
+  var scanBrightness = 0
   var adjust: Adjust {
     get { edits.indices.contains(index) ? edits[index] : Adjust() }
     set { if edits.indices.contains(index) { edits[index] = newValue } }

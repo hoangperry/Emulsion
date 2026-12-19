@@ -33,7 +33,12 @@ enum Scanner {
     init(_ message: String) { self.message = message }
   }
 
-  static func arguments(dpi: Int, rect: CGRect?, preview: Bool = false) throws -> [String] {
+  static func arguments(
+    dpi: Int, rect: CGRect?, preview: Bool = false, brightness: Int = 0
+  ) throws -> [String] {
+    guard (-2...0).contains(brightness) else {
+      throw Failure("Độ sáng máy quét không hợp lệ.")
+    }
     guard [75, 150, 600, 1200, 2400, 3200].contains(dpi), !preview || dpi <= 150 else {
       throw Failure("Độ phân giải không được hỗ trợ.")
     }
@@ -44,6 +49,7 @@ enum Scanner {
         "--mode", "Color", "--depth", preview ? "8" : "16", "--resolution", String(dpi),
         "--color-correction", "None", "--film-type", "Positive Film", "--focus", "64",
       ] + (preview ? ["--preview=yes"] : [])
+      + (preview || brightness == 0 ? [] : ["--brightness", String(brightness)])
     guard let rect else { return base }
     guard rect.origin.x >= 0, rect.origin.y >= 0,
       rect.size.width >= 0.1, rect.size.height >= 0.1,
@@ -59,9 +65,11 @@ enum Scanner {
     ]
   }
 
-  static func capture(to url: URL, dpi: Int, rect: CGRect?, preview: Bool = false) async throws {
+  static func capture(
+    to url: URL, dpi: Int, rect: CGRect?, preview: Bool = false, brightness: Int = 0
+  ) async throws {
     guard isNativeProcess else { throw Failure("Cần chạy Emulsion trực tiếp trên chip của máy.") }
-    let options = try arguments(dpi: dpi, rect: rect, preview: preview)
+    let options = try arguments(dpi: dpi, rect: rect, preview: preview, brightness: brightness)
     let manager = FileManager.default
     guard url.isFileURL, !manager.fileExists(atPath: url.path) else {
       throw Failure("Cần chọn đường dẫn tệp mới để lưu ảnh quét.")

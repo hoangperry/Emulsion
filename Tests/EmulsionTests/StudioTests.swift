@@ -229,7 +229,9 @@ struct StudioTests {
     studio.adjust.monochrome = true
     studio.adjust.filmBase = FilmBase(red: 30000, green: 20000, blue: 15000)
     try render(Workspace(studio: studio))
+    #expect(studio.scanBrightness == 0)
     try render(ScanSheet(studio: studio))
+    studio.scanBrightness = -2
     studio.previewClipped = true
     studio.board = image
     studio.candidates = [
