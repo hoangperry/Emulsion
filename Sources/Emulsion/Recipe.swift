@@ -1,6 +1,22 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+struct FilmLabel: Equatable, Codable, Sendable {
+  var stock = ""
+  var first = 1
+  var descending = false
+
+  var isValid: Bool {
+    (0...99).contains(first) && stock.count <= 40
+      && stock.rangeOfCharacter(from: .newlines.union(.controlCharacters)) == nil
+  }
+
+  // Negative numbers identify frames beyond the start of a descending roll.
+  func number(at index: Int) -> Int {
+    descending ? first - index : first + index
+  }
+}
+
 struct Recipe: Codable {
   let version: Int
   let width, height: Int
@@ -8,6 +24,7 @@ struct Recipe: Codable {
   let partial: [Bool]
   let edits: [Adjust]
   let included: [Bool]
+  let filmLabel: FilmLabel?
   var frames: [Frame] { zip(areas, partial).map { Frame(rect: $0, partial: $1) } }
 
   private func validate(_ image: Raster) throws {
@@ -15,7 +32,7 @@ struct Recipe: Codable {
     guard version == 1, width == image.width, height == image.height,
       (1...64).contains(areas.count), areas.count == partial.count,
       areas.count == edits.count, edits.count == included.count,
-      edits.allSatisfy(\.isValid),
+      edits.allSatisfy(\.isValid), filmLabel?.isValid != false,
       areas.allSatisfy({
         $0.size.width >= 1 && $0.size.height >= 1 && bounds.contains($0)
       })
@@ -26,12 +43,15 @@ struct Recipe: Codable {
           "The recipe is invalid or the image dimensions don’t match."))
     }
   }
-  static func encode(_ image: Raster, _ frames: [Frame], _ edits: [Adjust], _ included: [Bool])
+  static func encode(
+    _ image: Raster, _ frames: [Frame], _ edits: [Adjust], _ included: [Bool],
+    filmLabel: FilmLabel? = nil
+  )
     throws -> Data
   {
     let value = Recipe(
       version: 1, width: image.width, height: image.height, areas: frames.map(\.rect),
-      partial: frames.map(\.partial), edits: edits, included: included)
+      partial: frames.map(\.partial), edits: edits, included: included, filmLabel: filmLabel)
     try value.validate(image)
     return try JSONEncoder().encode(value)
   }
@@ -102,7 +122,7 @@ extension Studio {
     panel.nameFieldStringValue = source.deletingPathExtension().lastPathComponent + ".json"
     guard panel.runModal() == .OK, let file = panel.url else { return }
     do {
-      let data = try Recipe.encode(strip.image, frames, edits, included)
+      let data = try Recipe.encode(strip.image, frames, edits, included, filmLabel: filmLabel)
       try data.write(to: file, options: .atomic)
     } catch { self.error = error.localizedDescription }
   }
@@ -136,6 +156,7 @@ extension Studio {
     self.frames = recipe.frames
     self.edits = recipe.edits
     self.included = recipe.included
+    self.filmLabel = recipe.filmLabel ?? FilmLabel()
     self.thumbs = images.map { $0 }
     self.resetComparison()
   }

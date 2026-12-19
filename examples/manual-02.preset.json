@@ -1,0 +1,23 @@
+{
+  "name" : "V700 · Park",
+  "settings" : {
+    "autoColor" : true,
+    "blackPoint" : 0,
+    "contrast" : 0.97,
+    "cyan" : 0.01,
+    "dust" : false,
+    "exposure" : 0.02,
+    "gamma" : 1,
+    "magenta" : -0.06,
+    "midtone" : 1.14,
+    "monochrome" : false,
+    "negative" : true,
+    "radius" : 1,
+    "saturation" : 1.18,
+    "sharpness" : 0.5,
+    "whitePoint" : 65535,
+    "yellow" : 0.05,
+    "zone" : 0
+  },
+  "version" : 1
+}

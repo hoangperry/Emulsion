@@ -20,7 +20,7 @@ enum ColorEngine {
     let rotation = (adjust.turns % 4 + 4) % 4
     let width = rotation % 2 == 0 ? w : h
     let height = rotation % 2 == 0 ? h : w
-    let table = try curves(image, area, adjust)
+    let table = try conversionTable(strip, area: area, adjust: adjust)
     let grade = Grade(adjust)
     let levels = levelTable(adjust)
     var output = [UInt16](repeating: 0, count: w * h * 3)
@@ -49,7 +49,18 @@ enum ColorEngine {
       let radius = max(1, Int((Double(adjust.radius) * scale).rounded()))
       try sharpen(&output, width: width, height: height, radius: radius, amount: adjust.sharpness)
     }
-    return Raster(width: width, height: height, pixels: output)
+    let dpi = scale == 1 ? image.dpi : nil
+    return Raster(
+      width: width, height: height, pixels: output,
+      dpi: rotation.isMultiple(of: 2) ? dpi : dpi?.transposed)
+  }
+
+  private static func conversionTable(_ strip: Strip, area: CGRect, adjust: Adjust) throws
+    -> [[Double]]
+  {
+    guard adjust.usesStripBalance else { return try curves(strip.image, area, adjust) }
+    let balance = try strip.balance ?? FilmBalance.measure(strip)
+    return try balance.curves(strip.image, area: area, edit: adjust)
   }
 
   private static func rotatedIndex(_ x: Int, _ y: Int, _ w: Int, _ h: Int, _ rotation: Int) -> Int {

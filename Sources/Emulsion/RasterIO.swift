@@ -2,6 +2,24 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
+extension ScanResolution {
+  init?(properties: [CFString: Any]) {
+    // ImageIO can fill in a missing axis and treat unitless TIFF ratios as DPI.
+    // Require both source tags and a physical unit before using its inch conversion.
+    if let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any],
+      tiff[kCGImagePropertyTIFFXResolution] != nil || tiff[kCGImagePropertyTIFFYResolution] != nil
+    {
+      guard let unit = tiff[kCGImagePropertyTIFFResolutionUnit] as? Int, unit == 2 || unit == 3,
+        let x = tiff[kCGImagePropertyTIFFXResolution] as? NSNumber, x.doubleValue > 0,
+        let y = tiff[kCGImagePropertyTIFFYResolution] as? NSNumber, y.doubleValue > 0
+      else { return nil }
+    }
+    self.init(
+      x: properties[kCGImagePropertyDPIWidth] as? Double,
+      y: properties[kCGImagePropertyDPIHeight] as? Double)
+  }
+}
+
 enum RasterIO {
   static let pixelLimit = min(120_000_000, Int(ProcessInfo.processInfo.physicalMemory / 120))
 
@@ -64,7 +82,9 @@ enum RasterIO {
       pixels[i * 3 + 1] = rgb[i * 4 + 1]
       pixels[i * 3 + 2] = rgb[i * 4 + 2]
     }
-    return Raster(width: width, height: height, pixels: pixels)
+    let dpi = ScanResolution(properties: metadata)
+    return Raster(
+      width: width, height: height, pixels: pixels, dpi: rotated ? dpi?.transposed : dpi)
   }
 
   static func cgImage(_ image: Raster) throws -> CGImage {
@@ -91,8 +111,13 @@ enum RasterIO {
     let buffer = NSMutableData()
     guard let output = CGImageDestinationCreateWithData(buffer, type.identifier as CFString, 1, nil)
     else { throw CocoaError(.fileWriteUnknown) }
-    let options = [kCGImageDestinationLossyCompressionQuality: 0.96] as CFDictionary
-    CGImageDestinationAddImage(output, try cgImage(image), type == .jpeg ? options : nil)
+    var options: [CFString: Double] = [:]
+    if type == .jpeg { options[kCGImageDestinationLossyCompressionQuality] = 0.96 }
+    if let dpi = image.dpi {
+      options[kCGImagePropertyDPIWidth] = dpi.x
+      options[kCGImagePropertyDPIHeight] = dpi.y
+    }
+    CGImageDestinationAddImage(output, try cgImage(image), options as CFDictionary)
     guard CGImageDestinationFinalize(output) else { throw CocoaError(.fileWriteUnknown) }
     try Task.checkCancellation()
     try buffer.write(to: url, options: .withoutOverwriting)

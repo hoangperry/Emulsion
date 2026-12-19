@@ -1,32 +1,71 @@
 # Emulsion
 
-Emulsion is a native macOS app for scanning 35 mm film with the **Epson Perfection V700 Photo (GT-X900)**. Scan a strip over USB or open an existing TIFF. Emulsion straightens the strip, detects frames, and converts color negatives to positives. Adjust each frame and export the whole strip as 16-bit TIFFs or JPEGs.
+Emulsion is a native macOS app for scanning 35 mm film with the **Epson Perfection V700 Photo (GT-X900)**. Scan a strip over USB or open an existing TIFF. Emulsion straightens the strip, detects frames, and converts color negatives to positives. Adjust each frame and export the whole strip as 16-bit TIFFs, JPEGs or both.
 
-In **Emulsion 0.3**, use the globe in the toolbar to choose *System Default*, *English*, or *Tiếng Việt*. The default follows your Mac’s first preferred language, using Vietnamese when it’s first and English otherwise. Emulsion remembers your choice. This guide uses the English labels.
+**[Download Emulsion 0.4.0](https://github.com/hoangperry/Emulsion/releases/tag/v0.4.0)** for macOS 14 or later. Choose [Apple silicon (ARM64)](https://github.com/hoangperry/Emulsion/releases/download/v0.4.0/Emulsion-0.4.0-arm64.zip), [Intel](https://github.com/hoangperry/Emulsion/releases/download/v0.4.0/Emulsion-0.4.0-x86_64.zip) or [Universal](https://github.com/hoangperry/Emulsion/releases/download/v0.4.0/Emulsion-0.4.0-universal.zip). The builds run natively, use ad-hoc signatures and have no Apple notarization. [macOS may block the first launch](https://support.apple.com/en-us/102445).
 
-| Emulsion · Auto | Emulsion · Matched to lab scan | Fujifilm Frontier SP-3000 |
-| --- | --- | --- |
-| ![Automatic conversion of the atrium negative](examples/frame-01-auto.jpg) | ![The atrium after matching the lab reference](examples/frame-01-match.jpg) | ![Frontier lab scan of the atrium](examples/frame-01-fuji.jpg) |
+## From negative to contact sheet
 
-Both Emulsion images come from the same Epson Scan 2 TIFF. The middle image uses the JPEG on the right to estimate orientation, exposure, contrast, saturation, and color balance. This comparison shows how closely Emulsion can match a reference. Absolute color accuracy has yet to be measured with a calibrated target.
+| Scanned edges · negative | Edited frames · positive |
+| --- | --- |
+| [![Kodak Pro 100 frames 4 through 8 with the original mask, perforations and edge codes](examples/negative.jpg)](examples/negative.jpg) | [![The same five frames on black strips with frame numbers and the film stock](examples/filmstrip.jpg)](examples/filmstrip.jpg) |
+
+The lettering on this strip reads **KODAK PRO 100**. The café is frame **4** and the sculpture garden is frame **8**. On the left, the letters, numbers, barcodes and perforations come straight from the scan. On the right, the first two pictures stand upright and Emulsion draws the borders from the film name and starting number entered in [Contact Sheet](#reuse-a-look-or-make-a-contact-sheet).
+
+| Fit scans · reconstructed edges | Full roll · 40 positions |
+| --- | --- |
+| [![Negative contact sheet with soft edge lettering printed on the measured film base](examples/film-base.jpg)](examples/film-base.jpg) | [![Full roll with the five scanned frames in slots 4–8 and 35 empty spaces](examples/full-roll.jpg)](examples/full-roll.jpg) |
+
+The same five scans appear in both layouts. *Fit scans* leaves out unused space. *Full roll* puts the frames in their numbered positions, with six per row and four on the last strip. The empty slots show the film base on a negative and black on a positive.
+
+## Auto color and manual adjustments
+
+These five frames come from **one 48-bit V700 negative scan** under raised ANR glass at 2,400 dpi, using *Transparency Unit*, focus 89 and brightness −1. Both columns use only that TIFF. No lab scan, reference profile or color match was used.
+
+| Strip Auto | Strip Auto with manual adjustments |
+| --- | --- |
+| ![Café with the original automatic balance](examples/auto-01.jpg) | ![Café with warmer wood and lighter shadows under the balcony](examples/manual-01.jpg) |
+| ![Park path and trees with automatic balance](examples/auto-02.jpg) | ![Park path with less magenta and brighter foliage in the shade](examples/manual-02.jpg) |
+
+**01 · Café** — Look at the floor beneath the balcony. Lifting the midtones brings out the tables, and a small shift toward red and yellow warms the café lights.
+
+**02 · Park** — A shift toward green reduces the magenta cast on the path. A higher midtone setting opens up the shade beneath the trees.
 
 <details>
-<summary>Compare two more frames from the same strip</summary>
+<summary>See frames 03–05 · Gallery, street and sculpture garden</summary>
 
-| Emulsion · Auto | Emulsion · Matched to lab scan | Fujifilm Frontier SP-3000 |
-| --- | --- | --- |
-| ![Frame 2, automatic conversion](examples/frame-02-auto.jpg) | ![Frame 2, reference match](examples/frame-02-match.jpg) | ![Frame 2, Frontier scan](examples/frame-02-fuji.jpg) |
-| ![Frame 3, automatic conversion](examples/frame-03-auto.jpg) | ![Frame 3, reference match](examples/frame-03-match.jpg) | ![Frame 3, Frontier scan](examples/frame-03-fuji.jpg) |
-
-The images are rotated to the same orientation. Framing differs slightly between scanners.
+| Strip Auto | Strip Auto with manual adjustments |
+| --- | --- |
+| ![Gallery and trees with automatic balance](examples/auto-03.jpg) | ![Gallery with a warmer roof and slightly lower exposure](examples/manual-03.jpg) |
+| ![City street with automatic balance](examples/auto-04.jpg) | ![Street with cooler glass and brighter shadows](examples/manual-04.jpg) |
+| ![Sculpture garden with automatic balance](examples/auto-05.jpg) | ![Sculpture garden with brighter greens and a cooler sky](examples/manual-05.jpg) |
 
 </details>
 
-[Compare detail and color with the SP-3000](#comparing-the-v700-with-the-frontier-sp-3000) · [Raised ANR tests](#raised-anr-glass-tests) · [Focus sweep](#focus-on-raised-film) · [Sharpening and preset](#matching-detail-on-the-cafe-frame) · [V850 holder tests](#v850-holder-tests)
+### Try the edits
+
+Download any preset below and choose *Profiles → Film Presets… → Import JSON…*. Apply it to a color negative. Emulsion calculates the balance from your strip and adds the preset adjustments. The result depends on your film and lighting.
+
+| Preset | Exposure | Contrast | Saturation | Cyan | Magenta | Yellow | Midtone |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Strip Auto | 0.00 | 1.00 | 1.00 | 0.00 | 0.00 | 0.00 | 1.00 |
+| [01 · Café](examples/manual-01.preset.json) | 0.04 | 0.97 | 1.10 | -0.03 | -0.03 | 0.06 | 1.07 |
+| [02 · Park](examples/manual-02.preset.json) | 0.02 | 0.97 | 1.18 | 0.01 | -0.06 | 0.05 | 1.14 |
+| [03 · Gallery](examples/manual-03.preset.json) | -0.06 | 0.98 | 1.09 | -0.04 | -0.04 | 0.04 | 1.10 |
+| [04 · Street](examples/manual-04.preset.json) | 0.01 | 0.98 | 1.14 | 0.02 | -0.05 | -0.03 | 1.10 |
+| [05 · Sculpture garden](examples/manual-05.preset.json) | 0.02 | 0.98 | 1.13 | 0.04 | -0.05 | -0.04 | 1.15 |
+
+Both columns use the same orientation, crop and sharpening (0.50 at 1 px). Frames 03–05 have 50 pixels trimmed from the top to remove a yellow edge. The previews are sRGB JPEGs resized to 1,080 pixels on the long side.
+
+**How Strip Auto works.** Following [Sasha’s OptiScan 135 editor notes](https://github.com/sasha-nordiclab/optiscan135/blob/main/docs/editor.md), Emulsion estimates a shared color balance across the strip and adjusts tone for each frame. It samples the interiors of complete frames, aligns the red and blue density curves to green, then sets black, white and midtone levels per frame. This helps a green park and a warm interior retain different lighting. A strip dominated by one color can still fool the estimate. Absolute color accuracy has not been measured with a calibrated target.
+
+[Edit and export](#edit-and-export) · [Raised ANR tests](#raised-anr-glass-tests) · [Focus sweep](#focus-on-raised-film) · [V850 holder tests](#v850-holder-tests) · [Earlier scanner comparisons](#comparing-the-v700-with-the-frontier-sp-3000)
 
 ## Build and run
 
-You need **macOS 14 or later** and **Xcode with Swift 6**. On Apple silicon, run these commands in Terminal.
+Use the globe in the toolbar to choose *System Default*, *English*, or *Tiếng Việt*. The default follows your Mac’s first preferred language, using Vietnamese when it’s first and English otherwise. Emulsion remembers your choice. This guide uses the English labels.
+
+To build from source, you need **macOS 14 or later** and **Xcode with Swift 6**. On Apple silicon, run these commands in Terminal.
 
 ```sh
 git clone https://github.com/hoangperry/Emulsion.git
@@ -64,18 +103,61 @@ Open *Scan Film* and choose the mount before previewing. For film raised above t
 
 ## Edit and export
 
+Multi-frame scans open on the **Light Table**. Choose three, four or six frames per row. Click a photo to edit it, or click the mark beneath it to include it in a batch. Switching frames preserves your selection.
+
+![Emulsion showing the gallery frame, film navigator, histogram and manual color controls](examples/editor.jpg)
+
+Press **⌘1** for the Light Table, **⌘2** for Image, **⌘3** for Color, **⌘4** for Tone and **⌘5** for Filmstrip. In the editor, **⌘[** and **⌘]** move between frames. **⌘I** hides or shows the inspector. Click a changed slider’s reset arrow to restore that setting.
+
 1. **Check framing.** In *Filmstrip*, select a frame and drag to redraw its crop. Use *Add* to draw a missed frame. To sample the film base, choose *Sample Base* and click between frames, avoiding lettering and sprocket holes.
-2. **Adjust color.** Compare variants in *Color* and *Tone*. For finer control, open *16-bit Levels* or *Sharpening*. To match a lab JPEG of the **same frame**, choose *Recipe → Match Lab Scan…*. Review the pair in *Lab Scan* or revert with *Undo Match*.
-3. **Save the strip.** Press **⌘S** to save frame boundaries, edits and export selections as a JSON recipe. To resume, open the original TIFF and choose *Recipe → Load from JSON…*.
-4. **Export.** To skip incomplete frames, click *Full Frames Only* and choose *Export → Selected*. *Current Frame* exports one image and *Entire Strip* exports every frame. Choose 16-bit-per-channel TIFF for further editing or JPEG for sharing.
+2. **Choose a starting point.** New negative TIFFs start in *Strip Auto*. Switch to *Per Frame* for an individual estimate. Older recipes and presets without a mode retain their original conversion.
+3. **Fine-tune the result.** Compare variants in *Color* and *Tone*, then adjust the sliders. Choose *Whole Image* or limit the color edits to *Shadows*, *Midtones* or *Highlights*. Open *16-bit Levels* for the black point, white point and midtone.
+4. **Return to Auto.** Click *Auto Color* for this frame or *Selected* beside it for the checked color negatives. This resets color and levels while keeping the crop, orientation, sampled film base and sharpening. Use *Undo Auto Color* before making another edit. Positive and monochrome frames are skipped.
+5. **Check detail.** In *Image*, use *1:1* to see one source pixel per display pixel and scroll to inspect focus. It works on crops up to 32 MP. *Fit*, *2×* and *4×* use the preview.
+6. **Save the strip.** Press **⌘S** to save frame boundaries, edits and export selections as a JSON recipe. To resume, open the original TIFF and choose *Recipe → Load from JSON…*.
+7. **Export.** Use *Full Frames Only* to skip incomplete frames, then *Export → Selected (n) · TIFF + JPEG* to get both files in a single pass. For a single format, choose 16-bit TIFF or JPEG for the current frame, selection or entire strip. Full-size exports retain valid source DPI.
 
 ### Reuse a look or make a contact sheet
 
 **To reuse adjustments on another strip**, open *Profiles → Film Presets…*. Start from *Current Edit*, try *Neutral*, *Soft Sun*, *Vivid* or *Monochrome*, or choose *Import JSON…*. Check *Film input* and the before-and-after preview, then apply to *Current Frame* or *Selected*. Each frame keeps its crop, orientation and film base sample. Use *Export New JSON…* to save the preset under a new filename. Load strip recipes through *Recipe* and reusable presets through *Profiles*.
 
-**To review a roll**, choose *Profiles → Contact Sheet…*, add a title and select *All* or *Selected*. *Positive* shows your edits. *Negative* preserves the film mask for scanned negatives and marks simulated negatives made from positives with †. Both keep the crop and orientation. Choose *Export JPEG…* and a new filename to save one 3,600-pixel-wide sRGB sheet.
+**To print a roll**, press **⌘P** or choose *Profiles → Contact Sheet…*. Choose *All* or *Selected* and enter a title. *Filmstrip* keeps a consistent scale from row to row, with a shorter strip at the end when needed. Reconstructed borders use softly printed edge markings. *Classic* arranges the photos with captions.
+
+- **Fit scans** sizes the page to the chosen frames. **Full roll · 40** reserves places for frames 1–40. Set *First frame* to the number on the first exposure of the strip, even when you select only part of it. Ascending starts at the top left with 1. Descending starts there with 40. If any selected number falls outside the roll, change the starting number or use *Fit scans*.
+- **Positive** uses the edited crops and color adjustments. *Fit scans* also uses individual rotations and flips. *Full roll* keeps the orientation of the negative strip. In *Filmstrip*, enter *Film stock* and *First frame*, then choose ascending or descending numbers. If you start at 4 and select the first, third and fifth pictures, the sheet shows 4, 6 and 8. The recipe stores these settings. Export filenames still follow the frame order in the app.
+- **Negative with Scanned edges** uses the full exposure and both original edges. This option appears when Emulsion can identify perforations on both sides of every selected negative. Portraits stay sideways if that is how they lie on the strip. Use *Reverse strip* if the lettering reads backward. Rotating or mirroring a single photo leaves the negative strip unchanged. Check the preview before sharing, as it includes areas outside your edited crop. The edge text is photographic. Enter the stock name separately for the heading and the starting number for placement on a full roll. Emulsion does not read the lettering automatically.
+- **Negative with Scanned edges off** keeps your crops and the direction of the strip. Emulsion uses a sampled film base for the border, then falls back to the gaps between exposures or an estimate from the strip. A neutral border is used if no base is available. A † identifies any simulated negatives made from positive images.
+
+Choose *Export JPEG…* and a new filename to save the preview as a 3,600-pixel-wide sRGB JPEG at 300 dpi.
 
 ## Comparing the V700 with the Frontier SP-3000
+
+These earlier tests document focus, resolution and reference matching. Their lab images and fitted settings are separate from the [0.4 color examples](#auto-color-and-manual-adjustments).
+
+<details>
+<summary>Historical comparison · Auto, Match Lab Scan and the original lab JPEGs</summary>
+
+| Emulsion · Auto | Emulsion · Matched to lab scan | Fujifilm Frontier SP-3000 |
+| --- | --- | --- |
+| ![Automatic conversion of the atrium negative](examples/frame-01-auto.jpg) | ![The atrium after matching the lab reference](examples/frame-01-match.jpg) | ![Frontier lab scan of the atrium](examples/frame-01-fuji.jpg) |
+
+Both Emulsion images come from the same Epson Scan 2 TIFF. The middle image uses the JPEG on the right to estimate orientation, exposure, contrast, saturation, and color balance. This comparison shows how closely Emulsion can match a reference. Absolute color accuracy has yet to be measured with a calibrated target.
+
+<details>
+<summary>Compare two more frames from the same strip</summary>
+
+| Emulsion · Auto | Emulsion · Matched to lab scan | Fujifilm Frontier SP-3000 |
+| --- | --- | --- |
+| ![Frame 2, automatic conversion](examples/frame-02-auto.jpg) | ![Frame 2, reference match](examples/frame-02-match.jpg) | ![Frame 2, Frontier scan](examples/frame-02-fuji.jpg) |
+| ![Frame 3, automatic conversion](examples/frame-03-auto.jpg) | ![Frame 3, reference match](examples/frame-03-match.jpg) | ![Frame 3, Frontier scan](examples/frame-03-fuji.jpg) |
+
+The images are rotated to the same orientation. Framing differs slightly between scanners.
+
+</details>
+
+To reproduce the earlier matching workflow, choose *Recipe → Match Lab Scan…* and supply a scan of the same frame. This optional command opens *Lab Scan*. Use *Undo Match* to go back.
+
+</details>
 
 **For raised ANR, start with *ANR · TU*, focus 89 and 2,400 dpi.** The [full café frame](#matching-detail-on-the-cafe-frame) shows how much sharpening changes the result. The SP-3000 still showed finer lines in the grating. On the café crop, raised ANR glass with `Transparency Unit` (TU) and the V850 holder were both close to the lab. Raised ANR on `TPU8x10` was visibly softer.
 
@@ -273,4 +355,4 @@ On an M4 Pro, Emulsion 0.2 straightened the strip, detected frames, and correcte
 
 Run `make test` for the test suite and code coverage. Tests that require private scans are skipped when those files are unavailable. Install SwiftLint with `brew install swiftlint`, then run `make lint` to check formatting and style. See the [Makefile](Makefile) for all build targets.
 
-The 0.3 development build passed 98 tests on Apple silicon with the scan fixtures available, covering 87.0% of lines in `Sources/Emulsion` (5,223 of 6,002). Lint reported no violations. The ARM, Intel and universal app bundles passed architecture and signature checks.
+Emulsion 0.4.0 passed 129 tests on Apple silicon with the scan fixtures available, covering 88.8% of lines in `Sources/Emulsion` (7,529 of 8,474). The five-frame test opens the V700 TIFF, exports TIFF and JPEG pairs and checks the dimensions and DPI. Contact sheet tests check that a selection of frames 4, 6 and 8 leaves the other 37 positions empty, that real edges exclude neighboring exposures and that individual edits cannot flip an entire negative strip. Lint reported no violations. The ARM64, Intel and Universal app bundles passed architecture and signature checks.

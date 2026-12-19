@@ -1,0 +1,23 @@
+{
+  "name" : "V700 · Street",
+  "settings" : {
+    "autoColor" : true,
+    "blackPoint" : 0,
+    "contrast" : 0.98,
+    "cyan" : 0.02,
+    "dust" : false,
+    "exposure" : 0.01,
+    "gamma" : 1,
+    "magenta" : -0.05,
+    "midtone" : 1.1,
+    "monochrome" : false,
+    "negative" : true,
+    "radius" : 1,
+    "saturation" : 1.14,
+    "sharpness" : 0.5,
+    "whitePoint" : 65535,
+    "yellow" : -0.03,
+    "zone" : 0
+  },
+  "version" : 1
+}

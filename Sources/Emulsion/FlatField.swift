@@ -35,7 +35,7 @@ enum FlatField {
       }
     }
     guard !Task.isCancelled else { return nil }
-    return Raster(width: image.width, height: image.height, pixels: pixels)
+    return Raster(width: image.width, height: image.height, pixels: pixels, dpi: image.dpi)
   }
 
   private static func separators(_ rows: [Range<Int>], span: Range<Int>) -> [Int] {

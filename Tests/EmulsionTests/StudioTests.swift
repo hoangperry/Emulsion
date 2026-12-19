@@ -154,7 +154,7 @@ struct StudioTests {
     #expect(studio.thumbs.first??.height == 2)
     studio.load(scan)
     await studio.job?.value
-    #expect(studio.edits == [Adjust()])
+    #expect(studio.edits == [Adjust(autoColor: true)])
     #expect(studio.included == [true])
   }
 
@@ -193,15 +193,15 @@ struct StudioTests {
     studio.strip = strip
     studio.edits = [Adjust(negative: false), Adjust(midtone: 0)]
     await #expect(throws: (any Error).self) {
-      try await studio.export(indices: [0, 1], jpeg: false, to: folder)
+      try await studio.export(indices: [0, 1], format: .tiff, to: folder)
     }
     #expect(!FileManager.default.fileExists(atPath: folder.path))
     studio.edits[1] = Adjust(turns: 1, negative: false)
-    try await studio.export(indices: [0, 1], jpeg: false, to: folder)
+    try await studio.export(indices: [0, 1], format: .tiff, to: folder)
     let second = try RasterIO.read(folder.appendingPathComponent("02.tif"))
     #expect(second.width == 1 && second.height == 2)
     await #expect(throws: (any Error).self) {
-      try await studio.export(indices: [0], jpeg: true, to: folder)
+      try await studio.export(indices: [0], format: .jpeg, to: folder)
     }
     #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("01.jpg").path))
   }

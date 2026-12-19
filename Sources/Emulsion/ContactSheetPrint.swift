@@ -3,35 +3,87 @@ import CoreText
 import Foundation
 
 extension ContactSheet {
-  func render(title: String) throws -> CGImage {
+  func render(title: String, label: FilmLabel = FilmLabel()) throws -> CGImage {
+    let places = try positions(label)
     let width = Int(ContactSheetLayout.width)
     guard let space = CGColorSpace(name: CGColorSpace.sRGB),
       let context = CGContext(
         data: nil, width: width, height: layout.height, bitsPerComponent: 8,
         bytesPerRow: width * 4, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
     else { throw CocoaError(.fileWriteUnknown) }
-    let page = ContactSheetPrint(context: context, negative: negative)
-    page.header(title: title, count: tiles.count)
+    let film = !layout.strips.isEmpty
+    let page = ContactSheetPrint(context: context, negative: negative, film: film)
+    if film {
+      page.filmHeader(title: title, count: tiles.count, stock: label.stock)
+      if !scannedEdges || fullRoll {
+        for band in layout.strips { page.punch(band, pitch: layout.pitch, base: base) }
+      }
+    } else {
+      page.header(title: title, count: tiles.count)
+    }
     for (index, tile) in tiles.enumerated() {
       try Task.checkCancellation()
-      page.draw(tile, in: layout.boxes[index], slot: layout.slots[index])
+      let position = places[index]
+      let box = layout.boxes[position]
+      page.draw(tile, in: fullRoll ? rollBox(tile, in: box) : box)
+      if scannedEdges { continue }
+      if film {
+        try page.edgeMark(
+          tile, slot: layout.slots[position], pitch: layout.pitch, label: label, base: base)
+      } else {
+        page.caption(tile, slot: layout.slots[index])
+      }
     }
     page.footer(
-      partial: tiles.contains(where: \.partial), simulated: tiles.contains(where: \.simulated))
+      partial: !scannedEdges && tiles.contains(where: \.partial),
+      simulated: tiles.contains(where: \.simulated))
     guard let result = context.makeImage() else { throw CocoaError(.fileWriteUnknown) }
     return result
   }
+
+  private func positions(_ label: FilmLabel) throws -> [Int] {
+    guard label.isValid else { throw CocoaError(.fileReadCorruptFile) }
+    if !fullRoll { return Array(tiles.indices) }
+    return try tiles.map { tile in
+      let number = label.number(at: tile.number - 1)
+      guard (1...40).contains(number) else { throw RollNumberError() }
+      return label.descending ? 40 - number : number - 1
+    }
+  }
+
+  private func rollBox(_ tile: Tile, in box: CGRect) -> CGRect {
+    if scannedEdges {
+      let w = layout.pitch * 8
+      let h = layout.pitch * 7.32
+      return CGRect(
+        x: (box.midX - w / 2).rounded(), y: (box.midY - h / 2).rounded(),
+        width: w.rounded(), height: h.rounded())
+    }
+    let ratio = tile.dimensions.width / tile.dimensions.height
+    let w = min(box.width, box.height * ratio)
+    let h = min(box.height, box.width / ratio)
+    return CGRect(x: box.midX - w / 2, y: box.midY - h / 2, width: w, height: h)
+  }
+
+  struct RollNumberError: LocalizedError {
+    var errorDescription: String? {
+      tr(
+        "Chọn các khung có số từ 1 đến 40 hoặc dùng Vừa ảnh.",
+        "Use frame numbers 1–40 or switch to Fit scans.")
+    }
+  }
 }
 
-private struct ContactSheetPrint {
+struct ContactSheetPrint {
   let context: CGContext
   let negative: Bool
+  let film: Bool
   private let left = ContactSheetLayout.margin
   private var right: CGFloat { ContactSheetLayout.width - left }
   private var height: CGFloat { CGFloat(context.height) }
   private let cream = CGColor(srgbRed: 0.967, green: 0.956, blue: 0.923, alpha: 1)
   private let charcoal = CGColor(srgbRed: 0.091, green: 0.091, blue: 0.095, alpha: 1)
-  private var ink: CGColor { negative ? cream : charcoal }
+  private var ink: CGColor { negative && !film ? cream : charcoal }
   private var accent: CGColor {
     negative
       ? CGColor(srgbRed: 1, green: 0.69, blue: 0.32, alpha: 1)
@@ -61,11 +113,14 @@ private struct ContactSheetPrint {
     bar(left, 355, right - left, 3, color: ink)
   }
 
-  func draw(_ tile: ContactSheet.Tile, in box: CGRect, slot: CGRect) {
+  func draw(_ tile: ContactSheet.Tile, in box: CGRect) {
     context.interpolationQuality = .high
     context.draw(
       tile.image,
       in: CGRect(x: box.minX, y: height - box.maxY, width: box.width, height: box.height))
+  }
+
+  func caption(_ tile: ContactSheet.Tile, slot: CGRect) {
     let y = slot.maxY + 60
     let number = String(format: "%02d", tile.number)
     let marks = (tile.partial ? "*" : "") + (tile.simulated ? "†" : "")
@@ -99,14 +154,14 @@ private struct ContactSheetPrint {
     context.fill(CGRect(x: x, y: height - y - h, width: w, height: h))
   }
 
-  private func text(
+  func text(
     _ string: String, x: CGFloat, y: CGFloat, size: CGFloat, font: String = "Menlo-Bold",
-    width: CGFloat? = nil, tracking: CGFloat = 0, alignRight: Bool = false
+    width: CGFloat? = nil, tracking: CGFloat = 0, alignRight: Bool = false, color: CGColor? = nil
   ) {
     let attributes: [NSAttributedString.Key: Any] = [
       NSAttributedString.Key(kCTFontAttributeName as String): CTFontCreateWithName(
         font as CFString, size, nil),
-      NSAttributedString.Key(kCTForegroundColorAttributeName as String): ink,
+      NSAttributedString.Key(kCTForegroundColorAttributeName as String): color ?? ink,
       NSAttributedString.Key(kCTKernAttributeName as String): tracking,
     ]
     func line(_ value: String) -> CTLine {

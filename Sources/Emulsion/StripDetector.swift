@@ -238,7 +238,7 @@ enum StripDetector {
         }
       }
     }
-    return Raster(width: w, height: h, pixels: pixels)
+    return Raster(width: w, height: h, pixels: pixels, dpi: image.dpi)
   }
 }
 

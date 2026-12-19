@@ -127,25 +127,3 @@ struct FrameMap: View {
     }.allowsHitTesting(false)
   }
 }
-
-struct ProofView: View {
-  let image: CGImage
-  @State private var zoom = 1.0
-  var body: some View {
-    GeometryReader { geo in
-      ScrollView([.horizontal, .vertical]) {
-        picture(image).frame(width: geo.size.width * zoom, height: geo.size.height * zoom)
-          .onTapGesture(count: 2) { zoom = zoom == 1 ? 2 : 1 }
-      }
-      .overlay(alignment: .bottomTrailing) {
-        HStack {
-          ForEach([1, 2, 4], id: \.self) { value in
-            Button(value == 1 ? tr("Vừa", "Fit") : "\(value)×") { zoom = Double(value) }
-              .foregroundStyle(zoom == Double(value) ? amber : .white)
-          }
-        }.buttonStyle(.plain).font(.caption.monospacedDigit()).padding(8)
-          .background(.black.opacity(0.7), in: Capsule()).padding(8)
-      }
-    }
-  }
-}

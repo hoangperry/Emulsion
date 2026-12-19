@@ -49,11 +49,25 @@ struct Snapshot: Equatable {
   let mode: Int
   let step: Double
   let rect: CGRect
+  let actualPixels: Bool
+}
+
+enum ExportFormat: Sendable {
+  case tiff, jpeg, both
+
+  var extensions: [String] {
+    switch self {
+    case .tiff: ["tif"]
+    case .jpeg: ["jpg"]
+    case .both: ["tif", "jpg"]
+    }
+  }
 }
 
 @MainActor @Observable final class Studio {
   var source: URL?
   var strip: Strip?
+  var filmLabel = FilmLabel()
   var frames: [Frame] = []
   var edits: [Adjust] = []
   var thumbs: [CGImage?] = []
@@ -84,7 +98,18 @@ struct Snapshot: Equatable {
     didSet { if oldValue != index { clearProofs() } }
   }
   var id = UUID()
-  var mode = 0
+  var mode = 0 {
+    didSet { if mode != 0 { actualPixels = false } }
+  }
+  var actualPixels = false
+  private(set) var rendered: Snapshot?
+  var canInspect: Bool {
+    guard frames.indices.contains(index) else { return false }
+    let rect = frames[index].rect.integral
+    return !rect.isEmpty && rect.width * rect.height <= 32_000_000
+  }
+  var nativeReady: Bool { snapshot.actualPixels && rendered == snapshot }
+  var autoUndo: AutoUndo?
   var step = 0.12
   var job: Task<Void, Never>?
   var status = ""
@@ -98,11 +123,14 @@ struct Snapshot: Equatable {
     NSRunningApplication.runningApplications(withBundleIdentifier: Self.monitorID).first
   }
   func clearProofs() {
+    actualPixels = false
+    rendered = nil
     proofs = []
     histogram = nil
   }
   func resetComparison() {
     clearProofs()
+    autoUndo = nil
     reference = nil
     referenceIndex = -1
     prior = nil
@@ -122,7 +150,8 @@ struct Snapshot: Equatable {
   var snapshot: Snapshot {
     Snapshot(
       id: id, index: index, adjust: adjust, mode: mode, step: step,
-      rect: frames.indices.contains(index) ? frames[index].rect : .zero)
+      rect: frames.indices.contains(index) ? frames[index].rect : .zero,
+      actualPixels: mode == 0 && actualPixels && canInspect)
   }
   func start(_ message: String, _ action: @escaping @MainActor () async throws -> Void) {
     guard job == nil else { return }
@@ -158,28 +187,36 @@ struct Snapshot: Equatable {
           image: image,
           frames: [Frame(rect: CGRect(x: 0, y: 0, width: image.width, height: image.height))])
       }
-      return StripDetector.detect(image)
+      var strip = StripDetector.detect(image)
+      strip.balance = try FilmBalance.measure(strip)
+      return strip
     }
     try Task.checkCancellation()
-    let initial = Array(repeating: Adjust(negative: !positive), count: roll.frames.count)
+    let startingGrade = Adjust(negative: !positive, autoColor: positive ? nil : true)
+    let initial = Array(repeating: startingGrade, count: roll.frames.count)
     let images = try await RenderPool.thumbnails(roll, frames: roll.frames, edits: initial)
     try Task.checkCancellation()
     openMilliseconds = (CFAbsoluteTimeGetCurrent() - started) * 1000
     originalThumbs = images
     overview = nil
-    initialAdjust = Adjust(negative: !positive)
+    initialAdjust = startingGrade
     resetComparison()
     included = Array(repeating: true, count: images.count)
     index = 0
     source = url
     strip = roll
+    filmLabel = FilmLabel()
     frames = roll.frames
     thumbs = images.map { $0 }
     edits = initial
-    mode = 0
+    mode = images.count > 1 ? Self.lightTable : 0
   }
   func refresh() async {
     guard let strip, frames.indices.contains(index) else { return }
+    if mode == Self.lightTable {
+      clearProofs()
+      return
+    }
     let snap = snapshot
     let frame = frames[index]
     let variants = Proof.variants(adjust, tone: mode == 2, step: step)
@@ -198,18 +235,27 @@ struct Snapshot: Equatable {
       try await Task.sleep(for: .milliseconds(35))
       let result = try await RenderPool.render(
         strip, frames: Array(repeating: frame, count: values.count),
-        edits: values, size: values.count == 1 ? 1800 : 540, measure: true)
+        edits: values, size: snap.actualPixels ? 0 : (values.count == 1 ? 1800 : 540), measure: true
+      )
       guard !Task.isCancelled, snap == snapshot else { return }
       proofs = result.map(\.image)
+      rendered = snap
       histogram = result.first?.histogram
       if let first = result.first {
         let thumb = try await RenderPool.thumbnails(strip, frames: [frame], edits: [snap.adjust])
         guard !Task.isCancelled, snap == snapshot else { return }
         thumbs[index] = thumb.first ?? first.image
       }
-    } catch is CancellationError {} catch { self.error = error.localizedDescription }
+    } catch is CancellationError {} catch {
+      guard snap == snapshot else { return }
+      actualPixels = false
+      self.error = error.localizedDescription
+    }
   }
-  func save(all: Bool, jpeg: Bool, selected: Bool = false) {
+}
+
+extension Studio {
+  func save(all: Bool, format: ExportFormat, selected: Bool = false) {
     guard strip != nil, let source else { return }
     let panel = NSOpenPanel()
     panel.canChooseDirectories = true
@@ -220,11 +266,11 @@ struct Snapshot: Equatable {
     let base = source.deletingPathExtension().lastPathComponent
     let destination = folder.appendingPathComponent(base + "-" + UUID().uuidString.prefix(6))
     start(tr("Đang xuất ảnh", "Exporting images")) {
-      try await self.export(indices: indices, jpeg: jpeg, to: destination)
+      try await self.export(indices: indices, format: format, to: destination)
       NSWorkspace.shared.open(destination)
     }
   }
-  func export(indices: [Int], jpeg: Bool, to destination: URL) async throws {
+  func export(indices: [Int], format: ExportFormat, to destination: URL) async throws {
     let frames = self.frames
     let edits = self.edits
     guard let strip, destination.isFileURL, !indices.isEmpty, frames.count == edits.count,
@@ -242,7 +288,10 @@ struct Snapshot: Equatable {
       try await background {
         let result = try ColorEngine.render(strip, frame: frames[i], adjust: edits[i], maxSide: 0)
         let name = String(format: "%02d", i + 1) + (frames[i].partial ? "-partial" : "")
-        try RasterIO.write(result, to: temp.appendingPathComponent(name + (jpeg ? ".jpg" : ".tif")))
+        for ext in format.extensions {
+          try Task.checkCancellation()
+          try RasterIO.write(result, to: temp.appendingPathComponent(name + "." + ext))
+        }
       }
     }
     try Task.checkCancellation()

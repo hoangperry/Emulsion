@@ -1,0 +1,23 @@
+{
+  "name" : "V700 · Café",
+  "settings" : {
+    "autoColor" : true,
+    "blackPoint" : 0,
+    "contrast" : 0.97,
+    "cyan" : -0.03,
+    "dust" : false,
+    "exposure" : 0.04,
+    "gamma" : 1,
+    "magenta" : -0.03,
+    "midtone" : 1.07,
+    "monochrome" : false,
+    "negative" : true,
+    "radius" : 1,
+    "saturation" : 1.1,
+    "sharpness" : 0.5,
+    "whitePoint" : 65535,
+    "yellow" : 0.06,
+    "zone" : 0
+  },
+  "version" : 1
+}

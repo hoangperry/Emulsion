@@ -86,10 +86,11 @@ struct ContactSheetTests {
     }
   }
 
-  @Test func jpegMatchesPreviewAndProtectsExistingFiles() throws {
+  @Test(arguments: [ContactSheet.Style.classic, .filmstrip])
+  func jpegMatchesPreviewAndProtectsExistingFiles(style: ContactSheet.Style) throws {
     let sheet = try ContactSheet(
       strip: strip, frames: [frame], edits: [Adjust(turns: 3, negative: false)],
-      indices: [0], negative: false)
+      indices: [0], negative: false, style: style)
     let page = try sheet.render(title: String(repeating: "Dải phim 01 ", count: 12))
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).jpg")
     defer { try? FileManager.default.removeItem(at: url) }
@@ -108,6 +109,89 @@ struct ContactSheetTests {
     #expect(throws: (any Error).self) {
       try ContactSheet.write(page, to: url.appendingPathExtension("tif"))
     }
+  }
+
+  @Test func filmstripFitsMixedOrientationsAndFullRolls() throws {
+    let aspects: [CGFloat] = [2 / 3, 2 / 3, 1.5, 1.5, 1.5]
+    for count in 1...64 {
+      let ratios = (0..<count).map { aspects[$0 % aspects.count] }
+      let layout = try ContactSheetLayout(aspects: ratios, style: .filmstrip)
+      let paper = CGRect(x: 0, y: 0, width: 3600, height: layout.height)
+      #expect(layout.height <= 4800)
+      #expect(layout.boxes.count == count)
+      #expect(layout.strips.allSatisfy(paper.contains))
+      let rowCounts = layout.strips.map { strip in layout.boxes.filter(strip.contains).count }
+      #expect(rowCounts.reduce(0, +) == count)
+      if count == 5 { #expect(rowCounts == [3, 2]) }
+      if count == 36 { #expect(rowCounts == Array(repeating: 6, count: 6)) }
+      for (index, box) in layout.boxes.enumerated() {
+        #expect(!box.isEmpty && abs(box.width / box.height - ratios[index]) < 0.0001)
+        #expect(!layout.boxes.prefix(index).contains { $0.intersects(box) })
+      }
+    }
+  }
+
+  @Test func filmstripPunchesBothEdgesAndRetainsFrameNumbers() throws {
+    let sheet = try ContactSheet(
+      strip: strip, frames: [frame, frame, Frame(rect: frame.rect, partial: true)],
+      edits: [Adjust(), Adjust(), Adjust(turns: 1, negative: false)], indices: [0, 2],
+      negative: true, style: .filmstrip)
+    #expect(sheet.tiles.map(\.number) == [1, 3])
+    #expect(sheet.tiles.map(\.partial) == [false, true])
+    #expect(sheet.tiles.map(\.simulated) == [false, true])
+    let page = try sheet.render(title: "Dải phim")
+    let data = try #require(page.dataProvider?.data)
+    let pixels = try #require(CFDataGetBytePtr(data))
+    let band = try #require(sheet.layout.strips.first)
+    for row in [band.minY + 0.68 * sheet.layout.pitch, band.maxY - 0.68 * sheet.layout.pitch] {
+      let offset = Int(row) * page.bytesPerRow
+      let light = (Int(band.minX)..<Int(band.maxX)).map { pixels[offset + $0 * 4] > 210 }
+      let holes = zip(light, light.dropFirst()).filter { !$0 && $1 }.count
+      #expect(holes >= 8)
+      #expect(!light[0] && !light[light.count - 1])
+    }
+  }
+
+  @Test func aShortFinalStripKeepsTheSameMagnification() throws {
+    let layout = try ContactSheetLayout(aspects: Array(repeating: 1.5, count: 5), style: .filmstrip)
+    let first = try #require(layout.strips.first)
+    let last = try #require(layout.strips.last)
+    #expect(abs(first.height - last.height) < 1)
+    #expect(abs(last.width / first.width - 2 / 3) < 0.01)
+    #expect(abs(first.width / layout.pitch - 24) < 0.01)
+  }
+
+  @Test func fullRollLeavesUnscannedAndUnselectedPositionsEmpty() throws {
+    let frames = Array(repeating: frame, count: 5)
+    let sheet = try ContactSheet(
+      strip: strip, frames: frames, edits: frames.map { _ in Adjust(negative: false) },
+      indices: [0, 2, 4], negative: false, style: .filmstrip, fullRoll: true)
+    let label = FilmLabel(first: 4)
+    let grid = sheet.layout
+    #expect(grid.boxes.count == 40)
+    #expect(
+      grid.strips.map { band in grid.boxes.filter(band.contains).count } == [6, 6, 6, 6, 6, 6, 4])
+    #expect(grid.height <= 4800)
+    let page = try sheet.render(title: "Selections", label: label)
+    let data = try #require(page.dataProvider?.data)
+    let pixels = try #require(CFDataGetBytePtr(data))
+    let photos = grid.slots.enumerated().compactMap { i, cell -> Int? in
+      let pos = Int(cell.midY) * page.bytesPerRow + Int(cell.midX) * 4
+      return pixels[pos] > 24 ? i + 1 : nil
+    }
+    #expect(photos == [4, 6, 8])
+    #expect(throws: (any Error).self) {
+      try sheet.render(title: "Outside roll", label: FilmLabel(first: 37))
+    }
+    let end = FilmLabel(first: 40, descending: true)
+    #expect(try sheet.render(title: "Reverse numbering", label: end).width == 3600)
+  }
+
+  @Test func densePortraitRollReservesSpaceForPhotos() throws {
+    let layout = try ContactSheetLayout(
+      aspects: Array(repeating: 2 / 3, count: 64), style: .filmstrip)
+    #expect(layout.height <= 4800)
+    #expect(layout.boxes.allSatisfy { $0.height >= layout.pitch * 4 })
   }
 
   @Test(.enabled(if: ProcessInfo.processInfo.environment["EMULSION_CONTACT_SCAN"] != nil))
@@ -132,7 +216,8 @@ struct ContactSheetTests {
     for negative in [false, true] {
       let sheet = try ContactSheet(
         strip: strip, frames: frames, edits: edits, indices: Array(frames.indices),
-        negative: negative)
+        negative: negative,
+        style: env["EMULSION_CONTACT_STYLE"] == "filmstrip" ? .filmstrip : .classic)
       let page = try sheet.render(
         title: env["EMULSION_CONTACT_TITLE"] ?? tr("Dải phim 01", "Film Strip 01"))
       let name = negative ? "Contact-Negative.jpg" : "Contact-Positive.jpg"

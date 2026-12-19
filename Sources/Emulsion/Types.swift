@@ -1,10 +1,33 @@
 import CoreGraphics
 import Foundation
 
+struct ScanResolution: Sendable, Equatable {
+  let x: Double
+  let y: Double
+
+  init?(x: Double?, y: Double?) {
+    // Both axes must fit the JPEG density fields.
+    let range = 1...Double(UInt16.max)
+    guard let x, let y, range.contains(x), range.contains(y) else { return nil }
+    self.x = x
+    self.y = y
+  }
+
+  var transposed: Self? { Self(x: y, y: x) }
+}
+
 struct Raster: Sendable {
   let width: Int
   let height: Int
   let pixels: [UInt16]  // RGB interleaved top-to-bottom, native endian
+  let dpi: ScanResolution?
+
+  init(width: Int, height: Int, pixels: [UInt16], dpi: ScanResolution? = nil) {
+    self.width = width
+    self.height = height
+    self.pixels = pixels
+    self.dpi = dpi
+  }
 
   var hasValidDimensions: Bool {
     width > 0 && height > 0 && width <= pixels.count / 3 / height
@@ -20,6 +43,7 @@ struct Strip: Sendable {
   var corrected = false
   var clippedBase = false
   var clippedShadows = false
+  var balance: FilmBalance?
 }
 struct FilmBase: Sendable, Equatable, Codable {
   let red: UInt16
@@ -48,6 +72,16 @@ struct Adjust: Sendable, Equatable, Codable {
   var sharpness = 0.0
   var radius = 1  // pixels at full resolution
   var filmBase: FilmBase?
+  // A missing key keeps recipes from earlier releases on their original conversion.
+  var autoColor: Bool?
+
+  var usesStripBalance: Bool { negative && !monochrome && autoColor == true }
+
+  var balanced: Adjust {
+    Adjust(
+      gamma: gamma, turns: turns, mirrored: mirrored, dust: dust,
+      sharpness: sharpness, radius: radius, filmBase: filmBase, autoColor: true)
+  }
 
   var isValid: Bool {
     (-3...3).contains(exposure) && (0.2...2).contains(contrast) && (0...2).contains(saturation)

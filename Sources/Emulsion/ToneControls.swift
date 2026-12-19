@@ -1,14 +1,18 @@
 import SwiftUI
 
-struct ToneControls: View {
+struct FilmInputControls: View {
   @Binding var adjust: Adjust
 
   var body: some View {
-    Toggle(tr("Đen trắng", "Black and White"), isOn: $adjust.monochrome)
-      .help(
-        tr(
-          "Chuyển sang thang xám và bỏ qua cân bằng màu, độ bão hòa.",
-          "Convert to grayscale and ignore color balance and saturation."))
+    HStack {
+      Toggle(tr("Đảo âm bản", "Invert Negative"), isOn: $adjust.negative)
+      Spacer()
+      Toggle(tr("Đen trắng", "Black and White"), isOn: $adjust.monochrome)
+        .help(
+          tr(
+            "Chuyển sang thang xám và bỏ qua cân bằng màu, độ bão hòa.",
+            "Convert to grayscale and ignore color balance and saturation."))
+    }
     if adjust.negative, let base = adjust.filmBase {
       HStack {
         Color(
@@ -27,11 +31,18 @@ struct ToneControls: View {
           "RGB 16-bit · \(base.red) / \(base.green) / \(base.blue)",
           "16-bit RGB · \(base.red) / \(base.green) / \(base.blue)"))
     }
+  }
+}
+
+struct ToneControls: View {
+  @Binding var adjust: Adjust
+
+  var body: some View {
     DisclosureGroup(tr("Mức sáng 16-bit", "16-bit Levels")) {
       VStack(alignment: .leading, spacing: 8) {
         level(tr("Điểm đen", "Black Point"), $adjust.blackPoint, range: 0...65534)
         level(tr("Điểm trắng", "White Point"), $adjust.whitePoint, range: 1...65535)
-        slider(tr("Tông trung gian", "Midtone"), $adjust.midtone, range: 0.2...5)
+        AdjustmentSlider(tr("Tông trung gian", "Midtone"), $adjust.midtone, 0.2...5, reset: 1)
         Button(tr("Đặt lại mức sáng", "Reset Levels")) {
           var next = adjust
           next.blackPoint = 0
@@ -44,7 +55,7 @@ struct ToneControls: View {
     }
     DisclosureGroup(tr("Làm nét", "Sharpening")) {
       VStack(alignment: .leading, spacing: 8) {
-        slider(tr("Cường độ", "Amount"), $adjust.sharpness, range: 0...3)
+        AdjustmentSlider(tr("Cường độ", "Amount"), $adjust.sharpness, 0...3, reset: 0)
         Stepper(
           tr("Bán kính   \(adjust.radius) px", "Radius   \(adjust.radius) px"),
           value: $adjust.radius, in: 1...8
@@ -87,17 +98,4 @@ struct ToneControls: View {
     }
   }
 
-  private func slider(_ name: String, _ value: Binding<Double>, range: ClosedRange<Double>)
-    -> some View
-  {
-    VStack(spacing: 2) {
-      HStack {
-        Text(name)
-        Spacer()
-        Text(value.wrappedValue, format: .number.precision(.fractionLength(2)))
-          .monospacedDigit().foregroundStyle(.secondary)
-      }
-      Slider(value: value, in: range) { Text(name) }.labelsHidden()
-    }
-  }
 }

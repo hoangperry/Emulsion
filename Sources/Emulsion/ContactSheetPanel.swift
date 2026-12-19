@@ -2,11 +2,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ContactSheetPanel: View {
-  let studio: Studio
+  @Bindable var studio: Studio
   @Environment(\.dismiss) private var dismiss
   @State private var title = ""
+  @State private var style = ContactSheet.Style.filmstrip
   @State private var negative = false
+  @State private var useScannedEdges = true
+  @State private var reverseStrip = false
   @State private var selected = false
+  @State private var fullRoll = false
   @State private var cached: (Selection, ContactSheet)?
   @State private var preview: (Request, CGImage)?
   @State private var failure: String?
@@ -16,7 +20,11 @@ struct ContactSheetPanel: View {
   private struct Selection: Equatable {
     let source: UUID
     let indices: [Int]
+    let style: ContactSheet.Style
     let negative: Bool
+    let scannedEdges: Bool
+    let reverseStrip: Bool
+    let fullRoll: Bool
     let edits: [Adjust]
     let crops: [CGRect]
     let partial: [Bool]
@@ -24,35 +32,57 @@ struct ContactSheetPanel: View {
   private struct Request: Equatable {
     let selection: Selection
     let title: String
+    let label: FilmLabel
+  }
+  private var indices: [Int] {
+    selected ? studio.selectedIndices : Array(studio.frames.indices)
+  }
+  private var canUseScannedEdges: Bool {
+    guard negative, style == .filmstrip, let strip = studio.strip else { return false }
+    return ScannedFilm.available(
+      strip: strip, frames: studio.frames, edits: studio.edits, indices: indices)
   }
   private var request: Request {
-    let indices = selected ? studio.selectedIndices : Array(studio.frames.indices)
+    let scanned = useScannedEdges && canUseScannedEdges
     let key = Selection(
-      source: studio.id, indices: indices, negative: negative, edits: studio.edits,
+      source: studio.id, indices: indices, style: style, negative: negative,
+      scannedEdges: scanned, reverseStrip: scanned && reverseStrip,
+      fullRoll: style == .filmstrip && fullRoll, edits: studio.edits,
       crops: studio.frames.map(\.rect), partial: studio.frames.map(\.partial))
-    return Request(selection: key, title: String(title.prefix(128)))
+    return Request(selection: key, title: String(title.prefix(128)), label: studio.filmLabel)
   }
   private var ready: Bool { preview?.0 == request }
 
   var body: some View {
     let current = request
     VStack(spacing: 0) {
-      HStack {
-        Label(tr("Bảng ảnh", "Contact Sheet"), systemImage: "rectangle.grid.3x2")
-          .font(.headline).foregroundStyle(amber)
+      HStack(spacing: 16) {
+        Label(tr("Bảng ảnh", "Contact Sheet"), systemImage: "film.stack")
+          .font(.headline).fixedSize()
         Spacer()
         Text(studio.source?.lastPathComponent ?? "")
+          .font(.system(.caption, design: .monospaced))
           .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
         Button(tr("Đóng", "Close")) { dismiss() }.keyboardShortcut(.cancelAction)
-      }.padding(18)
+      }.padding(.horizontal, 20).padding(.vertical, 15)
       Divider()
       HStack(spacing: 0) {
-        proof.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(white: 0.055))
+        proof.frame(maxWidth: .infinity, maxHeight: .infinity)
+          .background(Color(red: 0.066, green: 0.068, blue: 0.073))
         Divider()
-        controls.frame(width: 238).padding(22)
+        VStack(spacing: 0) {
+          ScrollView { controls.padding(.horizontal, 20).padding(.vertical, 18) }
+            .scrollBounceBehavior(.basedOnSize)
+          Divider()
+          exportControls.padding(.horizontal, 20).padding(.vertical, 16)
+        }.frame(width: 312)
       }
     }
-    .frame(width: 875, height: 570)
+    .frame(width: 920, height: 610)
+    .background(Color(red: 0.138, green: 0.14, blue: 0.148))
+    .foregroundStyle(Color(red: 0.963, green: 0.954, blue: 0.931))
+    .preferredColorScheme(.dark)
+    .tint(.gray)
     .disabled(saving)
     .interactiveDismissDisabled(saving)
     .task(id: current) { await refresh(current) }
@@ -72,35 +102,119 @@ struct ContactSheetPanel: View {
   }
 
   private var controls: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      Text(tr("Tiêu đề", "Title")).font(.headline)
-      TextField(tr("Bảng ảnh", "Contact sheet"), text: $title).textFieldStyle(.roundedBorder)
+    VStack(alignment: .leading, spacing: 13) {
+      field(tr("Kiểu trình bày", "Layout")) { name in
+        Picker(name, selection: $style) {
+          Text(tr("Dải phim", "Filmstrip")).tag(ContactSheet.Style.filmstrip)
+          Text(tr("Cổ điển", "Classic")).tag(ContactSheet.Style.classic)
+        }.labelsHidden()
+      }
+      if style == .filmstrip {
+        field(tr("Cỡ bảng", "Sheet size")) { name in
+          Picker(name, selection: $fullRoll) {
+            Text(tr("Vừa ảnh", "Fit scans")).tag(false)
+            Text(tr("Cả cuộn · 40", "Full roll · 40")).tag(true)
+          }.labelsHidden()
+          if fullRoll {
+            Text(
+              tr(
+                "Điền số đầu dải để xếp ảnh. Ô chưa quét sẽ để trống.",
+                "Set First frame to position your scans. Unscanned slots stay blank.")
+            )
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          }
+        }
+      }
+      field(tr("Khung ảnh", "Frames")) { name in
+        Picker(name, selection: $selected) {
+          Text(tr("Cả dải", "All") + " (\(studio.frames.count))").tag(false)
+          Text(tr("Đã chọn", "Selected") + " (\(studio.selectedIndices.count))")
+            .tag(true).disabled(studio.selectedIndices.isEmpty)
+        }.labelsHidden()
+      }
+      field(tr("Bản in", "Print")) { name in
+        Picker(name, selection: $negative) {
+          Text(tr("Dương bản", "Positive")).tag(false)
+          Text(tr("Âm bản", "Negative")).tag(true)
+        }.labelsHidden()
+        if canUseScannedEdges {
+          Toggle(tr("Dùng viền phim gốc", "Scanned edges"), isOn: $useScannedEdges)
+          if useScannedEdges {
+            Toggle(tr("Đảo chiều dải phim", "Reverse strip"), isOn: $reverseStrip)
+          }
+        }
+        Text(description).font(.callout).foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
       Divider()
-      Text(tr("Bản in", "Print")).font(.headline)
-      Picker(tr("Bản in", "Print"), selection: $negative) {
-        Text(tr("Dương bản", "Positive")).tag(false)
-        Text(tr("Âm bản", "Negative")).tag(true)
-      }.labelsHidden().pickerStyle(.segmented)
-      Text(description).font(.callout).foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-      Divider()
-      Text(tr("Khung ảnh", "Frames")).font(.headline)
-      Picker(tr("Khung ảnh", "Frames"), selection: $selected) {
-        Text(tr("Cả dải", "All") + " (\(studio.frames.count))").tag(false)
-        Text(tr("Đã chọn", "Selected") + " (\(studio.selectedIndices.count))")
-          .tag(true).disabled(studio.selectedIndices.isEmpty)
-      }.labelsHidden().pickerStyle(.segmented)
-      Spacer()
+      field(tr("Tiêu đề", "Title")) { name in
+        TextField(name, text: $title, prompt: Text(tr("Bảng ảnh", "Contact sheet")))
+      }
+      if style == .filmstrip { filmControls }
+    }
+    .pickerStyle(.segmented).textFieldStyle(.roundedBorder)
+  }
+
+  private func field<Content: View>(_ name: String, @ViewBuilder content: (String) -> Content)
+    -> some View
+  {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(name).font(.headline)
+      content(name)
+    }
+  }
+
+  @ViewBuilder private var filmControls: some View {
+    let stock = Binding(
+      get: { studio.filmLabel.stock },
+      set: {
+        studio.filmLabel.stock = String(
+          $0.components(separatedBy: .newlines.union(.controlCharacters)).joined(separator: " ")
+            .prefix(40))
+      })
+    field(tr("Tên phim", "Film stock")) { name in
+      TextField(name, text: stock, prompt: Text(tr("Ví dụ, Kodak Pro 100", "e.g. Kodak Pro 100")))
+    }
+    if fullRoll || !request.selection.scannedEdges {
+      HStack(alignment: .top, spacing: 12) {
+        field(tr("Số đầu dải", "First frame")) { name in
+          let first = Binding(
+            get: { studio.filmLabel.first },
+            set: { studio.filmLabel.first = min(99, max(0, $0)) })
+          HStack(spacing: 4) {
+            TextField(name, value: first, format: .number.grouping(.never))
+              .multilineTextAlignment(.center).monospacedDigit().frame(width: 46)
+            Stepper(name, value: first, in: 0...99).labelsHidden()
+          }
+        }.fixedSize()
+        field(tr("Đánh số", "Numbering")) { name in
+          Picker(name, selection: $studio.filmLabel.descending) {
+            Text(tr("Tăng dần", "Ascending")).tag(false)
+            Text(tr("Giảm dần", "Descending")).tag(true)
+          }.labelsHidden().controlSize(.small).frame(maxWidth: .infinity)
+        }
+      }
+      if !fullRoll, studio.filmLabel.descending, studio.filmLabel.first < (indices.last ?? 0) {
+        Label(
+          tr("Số khung nhỏ hơn 0 sẽ không được in.", "Frame numbers below zero will be omitted."),
+          systemImage: "exclamationmark.triangle"
+        ).font(.caption).foregroundStyle(amber).fixedSize(horizontal: false, vertical: true)
+      }
+    }
+  }
+
+  private var exportControls: some View {
+    VStack(alignment: .leading, spacing: 12) {
       if let failure {
-        Text(failure).font(.callout).foregroundStyle(amber).lineLimit(3).textSelection(.enabled)
+        Text(failure).font(.callout).foregroundStyle(.red).lineLimit(3).textSelection(.enabled)
       } else if let saved {
         Button(tr("Hiện trong Finder", "Show in Finder"), systemImage: "folder") {
           NSWorkspace.shared.activateFileViewerSelecting([saved])
         }.buttonStyle(.link)
       }
-      if let (_, image) = preview, ready {
-        Text("\(image.width) × \(image.height) px   ·   sRGB")
-          .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+      if let (previous, image) = preview, previous.selection == request.selection {
+        Text("\(image.width) × \(image.height) px  ·  300 dpi  ·  sRGB")
+          .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
       }
       Button {
         save()
@@ -108,29 +222,47 @@ struct ContactSheetPanel: View {
         Label(
           saving ? tr("Đang lưu…", "Saving…") : tr("Xuất JPEG…", "Export JPEG…"),
           systemImage: "square.and.arrow.up"
-        ).frame(maxWidth: .infinity)
-      }.buttonStyle(.borderedProminent).controlSize(.large).disabled(!ready)
+        ).frame(maxWidth: .infinity).foregroundStyle(.black)
+      }.buttonStyle(.borderedProminent).controlSize(.large).tint(amber).disabled(!ready)
     }
   }
 
   private var description: String {
+    if request.selection.scannedEdges {
+      return tr(
+        "Hiện cả khung và viền gốc, kể cả phần ngoài vùng cắt. Giữ ảnh theo chiều dải phim.",
+        "Shows the full negative and its edge codes, including areas outside your crop.")
+    }
+    if !negative && style == .filmstrip && fullRoll {
+      return tr(
+        "Giữ màu đã chỉnh và chiều dải âm bản.",
+        "Keeps color edits and the orientation of the negative strip.")
+    }
     if !negative {
       return tr(
         "Giữ vùng cắt, chiều ảnh và màu đã chỉnh của từng khung.",
         "Includes each frame’s crop, orientation and color edits.")
     }
-    if request.selection.indices.contains(where: {
+    if indices.contains(where: {
       studio.edits.indices.contains($0) && !studio.edits[$0].negative
     }) {
       return tr(
         "Khung có dấu † là âm bản mô phỏng bằng cách đảo màu ảnh dương bản.",
         "Frames marked † are simulated negatives made by inverting a positive.")
     }
+    if style == .filmstrip {
+      return tr(
+        "Giữ vùng cắt và chiều dải phim. Viền lấy màu từ nền phim.",
+        "Keeps your crop and the strip’s orientation. Borders use the film base color.")
+    }
     return tr(
       "Giữ màu âm bản gốc, vùng cắt và chiều ảnh của từng khung.",
       "Keeps the film mask, crop and orientation of each frame.")
   }
 
+}
+
+extension ContactSheetPanel {
   private func refresh(_ current: Request) async {
     failure = nil
     saved = nil
@@ -148,12 +280,16 @@ struct ContactSheetPanel: View {
         sheet = try await Emulsion.background {
           try ContactSheet(
             strip: strip, frames: frames, edits: selection.edits, indices: selection.indices,
-            negative: selection.negative)
+            negative: selection.negative, style: selection.style,
+            scannedEdges: selection.scannedEdges, reverseStrip: selection.reverseStrip,
+            fullRoll: selection.fullRoll)
         }
         try Task.checkCancellation()
         cached = (selection, sheet)
       }
-      let image = try await Emulsion.background { try sheet.render(title: current.title) }
+      let image = try await Emulsion.background {
+        try sheet.render(title: current.title, label: current.label)
+      }
       guard !Task.isCancelled, current == request else { return }
       preview = (current, image)
     } catch is CancellationError {
@@ -170,7 +306,8 @@ struct ContactSheetPanel: View {
     panel.message = tr("Chọn tên tệp mới cho bảng ảnh.", "Choose a new filename for this sheet.")
     let name = studio.source?.deletingPathExtension().lastPathComponent ?? "Emulsion"
     panel.nameFieldStringValue =
-      name + (negative ? "-Contact-Negative.jpg" : "-Contact-Positive.jpg")
+      name + (request.selection.fullRoll ? "-Roll-40" : "")
+      + (negative ? "-Contact-Negative.jpg" : "-Contact-Positive.jpg")
     guard panel.runModal() == .OK, let file = panel.url else { return }
     saving = true
     saved = nil

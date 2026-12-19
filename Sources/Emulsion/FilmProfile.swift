@@ -15,6 +15,7 @@ struct FilmProfile: Equatable, Sendable {
     let blackPoint, whitePoint, midtone: Double
     let sharpness: Double
     let radius: Int
+    let autoColor: Bool?
 
     init(_ edit: Adjust) {
       exposure = edit.exposure
@@ -33,6 +34,7 @@ struct FilmProfile: Equatable, Sendable {
       midtone = edit.midtone
       sharpness = edit.sharpness
       radius = edit.radius
+      autoColor = edit.autoColor
     }
 
     func applying(to local: Adjust) -> Adjust {
@@ -41,7 +43,8 @@ struct FilmProfile: Equatable, Sendable {
         cyan: cyan, magenta: magenta, yellow: yellow, zone: zone, gamma: gamma,
         turns: local.turns, mirrored: local.mirrored, negative: negative, dust: dust,
         monochrome: monochrome, blackPoint: blackPoint, whitePoint: whitePoint,
-        midtone: midtone, sharpness: sharpness, radius: radius, filmBase: local.filmBase)
+        midtone: midtone, sharpness: sharpness, radius: radius, filmBase: local.filmBase,
+        autoColor: autoColor)
     }
   }
 

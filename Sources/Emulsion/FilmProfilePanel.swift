@@ -28,6 +28,7 @@ enum FilmLook: CaseIterable {
         Adjust(contrast: 1.14, monochrome: true, midtone: 1.05)
       case .imported: imported?.applying(to: current) ?? current
       }
+    if self != .imported { result.autoColor = current.autoColor }
     result.negative = negative
     return result
   }
