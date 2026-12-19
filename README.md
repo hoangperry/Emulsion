@@ -2,7 +2,7 @@
 
 Emulsion is a native macOS app for scanning 35 mm film with the **Epson Perfection V700 Photo (GT-X900)**. Scan a strip over USB or open an existing TIFF. Emulsion straightens the strip, detects frames, and converts color negatives to positives. Adjust each frame and export the whole strip as 16-bit TIFFs or JPEGs.
 
-**The app interface is currently in Vietnamese.** This guide includes the labels you’ll see on screen.
+In **Emulsion 0.3**, use the globe in the toolbar to choose *System Default*, *English*, or *Tiếng Việt*. The default follows your Mac’s first preferred language, using Vietnamese when it’s first and English otherwise. Emulsion remembers your choice. This guide uses the English labels.
 
 | Emulsion · Auto | Emulsion · Matched to lab scan | Fujifilm Frontier SP-3000 |
 | --- | --- | --- |
@@ -22,6 +22,8 @@ The images are rotated to the same orientation. Framing differs slightly between
 
 </details>
 
+[Compare detail and color with the SP-3000](#comparing-the-v700-with-the-frontier-sp-3000) · [Raised ANR tests](#raised-anr-glass-tests) · [Focus sweep](#focus-on-raised-film) · [Sharpening and preset](#matching-detail-on-the-cafe-frame) · [V850 holder tests](#v850-holder-tests)
+
 ## Build and run
 
 You need **macOS 14 or later** and **Xcode with Swift 6**. On Apple silicon, run these commands in Terminal.
@@ -35,7 +37,7 @@ open .build/arm64/Emulsion.app
 
 On an **Intel Mac**, replace the last two commands with `make intel` and `open .build/intel/Emulsion.app`. To build for both architectures, run `make universal` and open `.build/universal/Emulsion.app`. Emulsion requires native execution and does not run under Rosetta. The Intel build has been cross-compiled and its architecture verified. Testing on Intel hardware is still pending.
 
-**Already have a scan?** Open it with **⌘O** (*Mở ảnh*) and skip to [Edit and export](#edit-and-export). No scanner or SANE installation is required. Emulsion treats TIFFs as negatives by default. For a positive TIFF, turn off negative inversion (*Đảo âm bản*). JPEG and PNG files open as single positive images.
+**Already have a scan?** Use **⌘O** (*Open Image*) and skip to [Edit and export](#edit-and-export). No scanner or SANE installation is required. Emulsion treats TIFFs as negatives by default. For a positive TIFF, turn off *Invert Negative*. JPEG and PNG files open as single positive images.
 
 ## Scan over USB
 
@@ -45,37 +47,230 @@ Install `scanimage` using Homebrew for your Mac’s architecture. On Apple silic
 brew install sane-backends
 ```
 
-1. **Position the film.** Keep the calibration area at the top of the scanner bed clear of film and anti-Newton ring (ANR) glass. Close Epson Scan 2. If the USB device is busy, the option *Thoát Epson Scanner Monitor và để tắt* quits Epson Scanner Monitor and leaves it off.
-2. **Preview the bed.** Open *Quét phim*, select *Nhanh · 75*, and click *Quét xem trước*. Switch to *Chi tiết · 150* if the strip edges are hard to see. Select a detected strip or drag to define a region. Include clear film base between frames for color sampling.
-3. **Set resolution and brightness.** Start at 1,200 dpi for a quick strip check or [2,400 dpi for a final scan](#choosing-a-resolution). Leave TIFF brightness (*Độ sáng TIFF*) at *Gốc* initially. If the red channel clips, check the calibration area and try −1. Return to *Gốc* if dense areas lose detail. This setting applies only to TIFF capture.
-4. **Capture the negative.** Click *Quét TIFF* and choose a new filename. Keep the original 48-bit RGB TIFF so you can revisit the conversion.
+Open *Scan Film* and choose the mount before previewing. For film raised above the scanner bed under loose anti-Newton ring (ANR) glass, [start with *ANR · TU*](#raised-anr-glass-tests). Center the film and check both ends in the narrower preview.
 
-To scan the same area again, save it with *Nhớ vùng* and recall it with *Dùng vùng đã lưu*. Preview again if the film or glass moves.
+| Film Mount | When to use it | SANE source / focus | Initial resolution / TIFF Brightness |
+| --- | --- | --- | --- |
+| *ANR · 8×10* | You need the wider scan area | `TPU8x10` / 64 | 1,200 dpi / *Default* |
+| *ANR · TU* | Raised film under loose ANR glass | `Transparency Unit` / 89 | 2,400 dpi / −1 |
+| *V850 Holder* | Film in the holder, with the feet set by hand to [notch 2](#holder-height) | `Transparency Unit` / 89 | 2,400 dpi / −1 |
 
-For multiple strips, the batch command scans the dashed green regions into separate TIFFs. To scan a manually adjusted yellow region, use *Quét TIFF*.
+1. **Position the film.** Keep the calibration area at the top of the bed clear of film, glass and the holder. Quit Epson Scan 2. If the USB device is busy and the option appears, select *Quit Epson Scanner Monitor and leave it off*.
+2. **Preview the bed.** Select *Quick · 75* and click *Scan Preview*. Switch to *Detailed · 150* if you have trouble seeing the edges. Choose a strip from *Detected Strips* or drag to define a region. Include clear film base between frames for color sampling.
+3. **Check resolution and brightness.** Use 1,200 dpi for a quick strip check or [2,400 dpi for a final scan](#choosing-a-resolution). If the red channel clips, check the calibration area and try −1 before −2. Return toward *Default* if dense areas lose detail. *TIFF Brightness* affects capture only, so the preview won’t reflect the change.
+4. **Capture the negative.** Click *Scan TIFF* to scan the solid amber rectangle and choose a new filename. For multiple strips, *Scan … Detected Strips* saves each dashed cyan region as a separate TIFF and ignores manual changes to the amber rectangle. Keep the original 48-bit RGB TIFFs so you can revisit the conversion.
+
+*Save Area* and *Use Saved Area* work separately for each mount. Switching mounts clears the preview and resets the capture settings. Preview again whenever the film, glass or holder moves.
 
 ## Edit and export
 
-1. **Check framing.** In *Dải phim*, select a frame and drag to adjust its crop. Use *Thêm* to add a missed frame. To sample the film base, select *Hút nền* and click between frames, avoiding lettering and sprocket holes.
-2. **Adjust color.** Compare color variants in *So màu* and tonal variants in *So tông*. To match a lab JPEG of the **same frame**, choose *Công thức → Khớp bản lab cùng khung…*. Review the pair in *Bản lab* or undo with *Hoàn tác khớp màu*.
-3. **Save edits.** Press **⌘S** to save frame boundaries and adjustments as a JSON recipe alongside the original TIFF. To resume, open that TIFF and choose *Công thức → Nạp từ JSON…*.
-4. **Export.** To skip incomplete frames, click *Chỉ khung đủ* and choose *Xuất ảnh → Đã chọn*. The *Cả dải* option exports every frame. Choose 16-bit-per-channel TIFF for further editing or JPEG for sharing.
+1. **Check framing.** In *Filmstrip*, select a frame and drag to redraw its crop. Use *Add* to draw a missed frame. To sample the film base, choose *Sample Base* and click between frames, avoiding lettering and sprocket holes.
+2. **Adjust color.** Compare variants in *Color* and *Tone*. For finer control, open *16-bit Levels* or *Sharpening*. To match a lab JPEG of the **same frame**, choose *Recipe → Match Lab Scan…*. Review the pair in *Lab Scan* or revert with *Undo Match*.
+3. **Save the strip.** Press **⌘S** to save frame boundaries, edits and export selections as a JSON recipe. To resume, open the original TIFF and choose *Recipe → Load from JSON…*.
+4. **Export.** To skip incomplete frames, click *Full Frames Only* and choose *Export → Selected*. *Current Frame* exports one image and *Entire Strip* exports every frame. Choose 16-bit-per-channel TIFF for further editing or JPEG for sharing.
+
+### Reuse a look or make a contact sheet
+
+**To reuse adjustments on another strip**, open *Profiles → Film Presets…*. Start from *Current Edit*, try *Neutral*, *Soft Sun*, *Vivid* or *Monochrome*, or choose *Import JSON…*. Check *Film input* and the before-and-after preview, then apply to *Current Frame* or *Selected*. Each frame keeps its crop, orientation and film base sample. Use *Export New JSON…* to save the preset under a new filename. Load strip recipes through *Recipe* and reusable presets through *Profiles*.
+
+**To review a roll**, choose *Profiles → Contact Sheet…*, add a title and select *All* or *Selected*. *Positive* shows your edits. *Negative* preserves the film mask for scanned negatives and marks simulated negatives made from positives with †. Both keep the crop and orientation. Choose *Export JPEG…* and a new filename to save one 3,600-pixel-wide sRGB sheet.
+
+## Comparing the V700 with the Frontier SP-3000
+
+**For raised ANR, start with *ANR · TU*, focus 89 and 2,400 dpi.** The [full café frame](#matching-detail-on-the-cafe-frame) shows how much sharpening changes the result. The SP-3000 still showed finer lines in the grating. On the café crop, raised ANR glass with `Transparency Unit` (TU) and the V850 holder were both close to the lab. Raised ANR on `TPU8x10` was visibly softer.
+
+![The same area on the lab scan and three V700 captures. The chair backs and circular light are softest in the raised ANR capture on TPU8x10.](examples/sp3000-counter.png)
+
+The first column comes from the **original lab JPEG**. The two raised ANR scans cover a 20 × 12 mm patch after the glass was flipped. The last column is a crop from a full frame. The Epson patches use a fixed conversion from frame 02 in the holder, with dust removal and sharpening off. They appear darker under the same conversion, so compare the outlines as well as the brightness.
+
+### Detail on finished images
+
+The table shows **median change in edge width relative to the lab**, measured at the same scene locations. Positive values mean broader, softer transitions. We measured the converted JPEGs here. The [mount tests](#raised-anr-glass-tests) use the original 16-bit green channel instead.
+
+| Render | 01 · Atrium | 02 · Café | 02 · Counter only |
+| --- | ---: | ---: | ---: |
+| Shared edges selected on the lab image | 417 | 481 | 232 |
+| Epson Scan 2 · 1,200 dpi · matched | +82.0% | +76.8% | — |
+| Raised ANR · 2,400 dpi · 8×10 / 64 | +95.2% | +81.6% | +55.5% |
+| Raised ANR · 2,400 dpi · TU / 89 | — | — | −2.4% |
+| V850 notch 1 · 2,400 dpi · TU / 89 | +9.3% | +4.0% | — |
+| V850 notch 1 · 3,200 dpi · TU / 89 | +6.7% | +2.4% | — |
+| V850 notch 2 · 2,400 dpi · TU / 89 | +7.6% | +2.8% | −1.6% |
+
+The full-frame and counter columns use different sets of edges. Selecting edges on the V850 notch 2 scan instead moved its full-frame results to +3.1% and −1.0%. Small differences can change sign. These measurements include grain, processing and compression, and cannot establish which scanner has higher optical resolution.
+
+[See aligned detail crops](examples/sp3000-detail.png) · [Download the edge measurements, including both sets of reference points](examples/sp3000-edges.csv)
+
+### Color on three negatives
+
+We paired frames 01, 02 and 03 with lab JPEGs 000006, 000041 and 000042. The table reports **median ΔE76** on the common interior of each frame. A lower value means that particular render looks closer in color and lightness to the lab JPEG. The matched versions use those same references for fitting. This measures the fit to those JPEGs. Absolute accuracy requires an independent color chart. We have no lab reference for frames 04–06.
+
+| Render | 01 · Atrium | 02 · Café | 03 · Park |
+| --- | ---: | ---: | ---: |
+| Epson Scan 2 · 1,200 dpi · Auto | 9.16 | 6.51 | 6.21 |
+| Same TIFF · Match Lab Scan | **3.80** | **3.14** | 5.94 |
+| ANR pass 04 · 1,200 dpi · matched | 4.28 | 3.91 | 5.44 |
+| Raised ANR · 2,400 dpi · 8×10 / 64 | 6.16 | 6.95 | — |
+| V850 notch 2 · 2,400 dpi · TU / 89 | 3.91 | 4.00 | — |
+| Raised ANR · TU / 89 · 2,400 dpi · Match Lab Scan | — | 3.21 | — |
+| Same TIFF · [café preset](#matching-detail-on-the-cafe-frame) | — | 2.87 | — |
+| Raised ANR · TU / 89 · 3,200 dpi · adjusted tone, sharpening off | — | 2.74 | — |
+
+On frames 01 and 02 the **holder renders** were darker through the midtones by 9.4 and 10.8 levels on a 0–255 scale. Median HSV saturation was about 11 and 9 percentage points higher than the lab. The holder renders reused the conversion settings from ANR pass 04. For closer color, match the actual scan and frame instead of carrying the settings across mounts.
+
+<details>
+<summary>All passes, reference images and measurement method</summary>
+
+[Compare three frames side by side](examples/sp3000-color.png) · [Download all color measurements](examples/sp3000.csv)
+
+- `sp` is the Frontier JPEG. `auto` and `fit` share the original Epson Scan 2 capture. `low` and `minus` are the 600 dpi checks. `first` and `repeat` are separate 1,200 dpi USB captures. `anr1` through `anr4` are the four 1,200 dpi ANR passes.
+- `glass12` uses the first two frames of `anr4` as a shorter strip. `glass24` and `glass32` are the 2,400 and 3,200 dpi captures. `short` is the partial focus 89 test on frame 01.
+- `tray0`, `tray1`, `tray2` and `tray4` are the four V850 heights on TU at 2,400 dpi. `tray1g` uses 8×10 and `tray1hi` uses TU at 3,200 dpi.
+- `focus-*` denotes notch 0 tests. `glass-*` and `tu-*` are the initial raised ANR patches. `raised-*` denotes the recentered patches after flipping the glass. The seven `sweep-*` patches use TU after the flip. Suffixes identify focus values and repeats.
+- `anrtu24` and `anrtu32` are lab-matched full café scans on TU at 2,400 and 3,200 dpi. `tone24` and `tone32` include the exposure and midtone changes below. `soft24`, `final24` and `crisp24` add 1 px sharpening to `tone24` at 0.30, 0.40 and 0.50.
+- `sh1` through `sh5` use the original `anrtu24` match with amount/radius pairs of 0.50/1, 0.25/2, 0.50/2, 0.75/2 and 0.30/3 px. Renders of the same TU café capture share the alignment of the original match.
+
+We aligned each render to the upright lab JPEG using SIFT features and a robust affine fit. Each row uses one of three regions, the frame interior, railing or counter. Compare rows within the same frame and region. We smoothed sRGB values at a scale of 7 lab pixels (Gaussian σ), sampled every fourth lab pixel, then measured CIELAB distance. Midtone differences use the central half of lab luma values, with the lab subtracted from the Epson render.
+
+For detail, we sampled 10–90% luma transitions across high-contrast edges without the color smoothing step. We kept transitions measurable in every render within a column, measured widths in lab pixel units and took the median of per-edge changes. The edge CSV identifies the image used to choose the sites in the `anchor` column. Compare rows within the same frame, region and anchor. The `radius_one` rows correspond to the 1 px sharpening test.
+
+</details>
 
 ## Choosing a resolution
 
-**2,400 dpi was the better trade-off on our test strip.** We scanned the same two 35 mm frames once at each setting on a GT-X900 with ANR glass. Both passes covered approximately 52 × 81 mm at the same focus setting and brightness −1. Times include writing the 48-bit RGB negative TIFF.
+**For these two 35 mm frames on our GT-X900, we chose 2,400 dpi.** At 3,200 dpi, the TIFFs were 78% larger and measured edges narrowed by less than 1% with either mount. With the V850 holder, 2,400 dpi saved 70 seconds per pair of frames.
 
-| Resolution | Two-frame scan time | Strip TIFF | First frame after cropping |
-| --- | ---: | ---: | ---: |
-| 2,400 dpi | 200.5 s | 215 MiB | 3,396 × 2,178 px |
-| 3,200 dpi | 282.6 s | 383 MiB | 4,528 × 2,904 px |
+| Mount | Resolution | Scan time | Strip TIFF | First frame after cropping |
+| --- | ---: | ---: | ---: | ---: |
+| Loose ANR glass | 2,400 dpi | 200.5 s | 215 MiB | 3,396 × 2,178 px |
+| Loose ANR glass | 3,200 dpi | 282.6 s | 383 MiB | 4,528 × 2,904 px |
+| V850 holder, notch 1 | 2,400 dpi | 119.0 s | 136.4 MiB | 3,391 × 2,178 px |
+| V850 holder, notch 1 | 3,200 dpi | 189.2 s | 242.8 MiB | 4,519 × 2,908 px |
 
-At 3,200 dpi, the scan took 41% longer and the file grew by 78%. For 758 matched edge samples across the two frames, the median change in physical edge width was a decrease of about 0.4%. We measured the 10–90% transition in the original TIFFs’ green channel before sharpening or dust removal.
+Compare times **within each mount**. The loose glass scans covered 52 × 81 mm using `TPU8x10` and focus 64. The holder scans covered 34.7 × 77.1 mm using `Transparency Unit` and focus 89. Times include writing the 48-bit RGB TIFF. At 3,200 dpi, edges narrowed by a median of 0.36% under loose glass (758 matched sites) and 0.67% in the holder (706 sites).
 
-These results apply to this strip and mounting setup. If the film looks soft, compare a small, detailed area at the same display size before scanning a full roll. Check film flatness and holder height, especially after changing how the film is mounted.
+## Raised ANR glass tests
+
+**Changing the scan source made the biggest difference with raised film.** Our 8×10 setup used 2–3 mm of rubber supporting 2–3 mm of clear glass, with the film on that glass and a loose ANR sheet on top. We haven’t tested film directly on the scanner platen. The *8×10* label identifies the wider scan area.
+
+We left the film in place for five passes at 2,400 dpi. Across [169 shared edges in the original green channel](examples/anr-focus.csv), switching from `TPU8x10` to `Transparency Unit` narrowed edges by a median of **34.2% at focus 64** and **35.2% at focus 89**. Changing focus within either source gave a median change under 0.3%, similar to repeating the first scan. We calculated percentages at each edge before taking the median, so they can differ from the ratios of the widths below.
+
+![The railing and light fixture have clearer edges with Transparency Unit at both focus settings.](examples/anr-focus.png)
+
+| SANE source | Focus | Median edge width |
+| --- | ---: | ---: |
+| `TPU8x10` | 64 | 120.1 µm |
+| `TPU8x10` | 89 | 123.0 µm |
+| `Transparency Unit` | 89 | 80.9 µm |
+| `Transparency Unit` | 64 | 81.2 µm |
+| `TPU8x10` (repeat) | 64 | 122.3 µm |
+
+**After flipping the ANR glass and recentering the film**, we compared 171 shared edges. The median change in width was under 0.1% with `Transparency Unit` at 89 and +4.5% with `TPU8x10` at 64. The film shifted, so we can’t isolate the effect of glass orientation. We didn’t measure Newton rings.
+
+**With the same source and focus** (`Transparency Unit`, 89), the V850 holder at notch 2 produced edges 2.0% wider than the recentered ANR setup and 2.6% wider than the original setup across 175 shared sites. This small difference on one patch gives little reason to favor either mount for sharpness alone.
+
+### Focus on raised film
+
+**Keep focus 89 on this setup.** We tried six settings on the same 20 × 12 mm café detail after flipping the top glass. We kept the film in place and used `Transparency Unit`, 2,400 dpi, 48-bit RGB, brightness −1 and no color correction. We repeated 89 at the end to check scan-to-scan variation.
+
+| Pass | Focus command | Time | Median change in edge width |
+| ---: | ---: | ---: | ---: |
+| 1 | 89 | 53.22 s | −0.19% |
+| 2 | 76 | 40.58 s | +0.45% |
+| 3 | 104 | 40.72 s | +0.38% |
+| 4 | 64 | 40.78 s | +0.01% |
+| 5 | 124 | 40.68 s | +0.08% |
+| 6 | 114 | 40.68 s | +0.54% |
+| 7 | 89 | 40.68 s | +0.19% |
+
+At each of [177 edges](examples/raised-focus.csv), we used the mean width of the two 89 passes as the baseline. The CSV gives pixel coordinates in pass 1 and raw green-channel widths in µm. Positive changes mean softer edges. Selecting edges on pass 7 instead gave 184 sites and the same conclusion. None of the other commands narrowed the median transition.
+
+The first pass included a lamp warm-up retry and produced a brighter positive. Excluding that pass and comparing the other five settings with pass 7 gave **+0.09% to +0.54%** across 190 common edges. That is too little to establish an optimum on one patch. The driver logged each requested value, but we could not measure lens travel.
+
+[Compare all seven passes with the SP-3000 in color](examples/raised-focus.png)
+
+### Matching detail on the cafe frame
+
+We scanned a 34.7 × 40 mm area at **TU / 89**. The 2,400 dpi TIFF took **82.68 s** (70.6 MiB). The 3,200 dpi TIFF took **119.42 s** (125.9 MiB). Across [373 edges on the negative](examples/raised-dpi.csv), 3,200 dpi narrowed transitions by **0.77%** overall and **0.53%** at the outer 172 sites. We marked sites outside the central 70% of either crop dimension as outer.
+
+[Compare the two resolutions and a lightly sharpened 2,400 dpi render](examples/raised-cafe.png)
+
+For the finished image, we used *Match Lab Scan* with JPEG 000041, reduced *Exposure* by 0.15 and set *Midtone* to 0.84. We then changed only *Sharpening* on the same 2,400 dpi capture.
+
+![SP-3000 and three V700 renders of the café, showing the chairs, light fixture and table at a sharpening radius of one pixel.](examples/raised-sharpening.png)
+
+| Amount at 1 px radius | 440 edges selected on the SP-3000 | 413 edges selected on the V700 |
+| --- | ---: | ---: |
+| Off | +4.77% | +0.29% |
+| 0.30 | +1.87% | −2.71% |
+| 0.40 | +1.40% | −3.71% |
+| 0.50 | +0.19% | −4.90% |
+
+Both columns show median changes in rendered edge width **relative to the SP-3000**. At 0.50 the lab-selected edges came closest. On Epson-selected edges, the unsharpened version was closest. Sharpening increases local contrast and can emphasize grain. These results do not establish equal optical detail.
+
+[Download the 0.50 café preset](examples/raised-cafe.preset.json) and open it through *Profiles → Film Presets… → Import JSON…*. It includes the color settings for this negative. For another frame, start with its own color adjustment and try *Amount* 0.40–0.50 at *Radius* 1 px on the full-size export. The preset leaves scanner settings unchanged.
+
+## V850 holder tests
+
+**Our starting point is the V850 glass holder at notch 2 (middle), 2,400 dpi, `Transparency Unit`, focus 89, 48-bit RGB and brightness −1.** The two frames took 120 seconds. This is a starting point for this scanner and strip. We have not measured notch 3.
+
+We first compared resolutions under loose ANR glass and tried changing focus alone. At notch 1 we compared two source and focus combinations, then repeated the resolution test. We moved the holder to 2, 4 and finally 0, where we ran four short passes without moving the film.
+
+At notch 1, moving from `TPU8x10` with focus 64 to `Transparency Unit` with focus 89 narrowed edges by 39.6%. Look at the fine grating below the handrail in the top row.
+
+![GT-X900 scans at 2,400 dpi. The grating is clearest with the holder and Transparency Unit at focus 89. The four holder heights show much smaller differences around the round table.](examples/v850-test.png)
+
+### Mount and scanner settings
+
+| Mount | SANE source | Focus | Median edge width at 435 shared sites |
+| --- | --- | ---: | ---: |
+| Loose ANR glass | `TPU8x10` | 64 | 127.9 µm |
+| V850 holder, notch 1 | `TPU8x10` | 64 | 131.1 µm |
+| V850 holder, notch 1 | `Transparency Unit` | 89 | 80.5 µm |
+
+The last setup also narrowed edges by 38.2% relative to loose glass on `TPU8x10`. That comparison changed the mount, source and focus together. The [raised ANR retest](#raised-anr-glass-tests) compares the two mounts with identical scanner settings. In an earlier test under loose glass, changing focus alone from 64 to 89 narrowed edges by just 0.21% across 113 sites.
+
+[SANE epson2 1.4.0 accepts integers from 0 to 254](https://gitlab.com/sane-project/backends/-/blob/1.4.0/backend/epson2.c#L295). Its [two reference positions](https://gitlab.com/sane-project/backends/-/blob/1.4.0/backend/epson2.h#L73-87) are 64 for the glass and 89 for 2.5 mm above it. The driver reported 64 before each short pass and logged each requested setting. That establishes which commands were sent. It does not show how far the optics moved or how many positions the GT-X900 can resolve. Adjust the holder height by hand.
+
+### Holder height
+
+We numbered the five positions from **0 (highest) to 4 (lowest)**. We kept `Transparency Unit`, focus 89, 2,400 dpi and the scan area fixed. We matched 577 sites across all four scans, starting from notch 1. Positive values mean a wider, softer edge than at notch 2.
+
+| Notch | Height | Scan time | Median change vs. notch 2 | Sites with a wider edge than notch 2 |
+| ---: | --- | ---: | ---: | ---: |
+| 0 | Highest | 122.68 s | +2.21% | 63% |
+| 1 | One step above middle | 119.00 s | +1.47% | 60% |
+| 2 | Middle | 119.98 s | Reference | — |
+| 4 | Lowest | 120.69 s | +2.53% | 66% |
+
+**Notch 2 had a small lead.** Starting the matching process from notch 0 or 2 gave the same ranking. We made one full pass per height on one GT-X900. We have yet to test notch 3. Try a detailed area on your own strip before scanning a full roll.
+
+### Focus at a fixed height
+
+At notch 0 we scanned the same 20 × 12 mm area four times at 2,400 dpi using `Transparency Unit`. We kept the film in place and compared 251 shared edges against the first pass.
+
+| Pass | Focus | Scan time | Median change in edge width | Median absolute change |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 89 | 37.78 s | Reference | — |
+| 2 | 64 | 37.43 s | −0.16% | 2.97% |
+| 3 | 76 | 37.43 s | +0.41% | 3.21% |
+| 4 | 89 | 37.33 s | +0.05% | 3.30% |
+
+Changing the focus command alone showed no clear benefit on this patch. Individual edges varied about as much between the two passes at 89 as they did after changing the setting. We kept 89 as the holder baseline.
+
+<details>
+<summary>How we measured sharpness</summary>
+
+We captured the negatives as positive film with brightness −1 and color correction off. We aligned the scans using image features, then measured the 10–90% intensity transition across each edge in the original green channel before sharpening or dust removal. We used the requested dpi to convert pixel distances to micrometers on film. Narrower transitions indicate crisper edges.
+
+Each comparison uses only sites shared by its scans. We calculated the percentage change at each site and took the median, so the percentages can differ from the ratio of the displayed medians. These scene measurements include the camera, film and scanner. They cannot establish the scanner’s absolute optical resolution or color accuracy.
+
+</details>
 
 ## Development
 
 On an M4 Pro, Emulsion 0.2 straightened the strip, detected frames, and corrected column brightness in **47.6–49.3 ms**, compared with **280.2–283.3 ms** in 0.1. These are per-file medians over seven runs after one warm-up on each of two 23.7 MP TIFFs. This measurement excludes USB scanning, file loading, and thumbnail generation.
 
 Run `make test` for the test suite and code coverage. Tests that require private scans are skipped when those files are unavailable. Install SwiftLint with `brew install swiftlint`, then run `make lint` to check formatting and style. See the [Makefile](Makefile) for all build targets.
+
+The 0.3 development build passed 98 tests on Apple silicon with the scan fixtures available, covering 87.0% of lines in `Sources/Emulsion` (5,223 of 6,002). Lint reported no violations. The ARM, Intel and universal app bundles passed architecture and signature checks.

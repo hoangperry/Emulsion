@@ -1,0 +1,22 @@
+{
+  "name" : "Raised ANR · Café · 2400 dpi · 0.50 at 1 px",
+  "settings" : {
+    "blackPoint" : 0,
+    "contrast" : 0.878744633430658,
+    "cyan" : 0.0048169170041388034,
+    "dust" : false,
+    "exposure" : 0.23537153455570278,
+    "gamma" : 1,
+    "magenta" : -0.01776476216540527,
+    "midtone" : 0.84,
+    "monochrome" : false,
+    "negative" : true,
+    "radius" : 1,
+    "saturation" : 0.9831936953982744,
+    "sharpness" : 0.5,
+    "whitePoint" : 65535,
+    "yellow" : 0.1617906003548226,
+    "zone" : 0
+  },
+  "version" : 1
+}

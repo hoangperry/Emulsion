@@ -27,3 +27,17 @@
 !/examples/frame-0[123]-auto.jpg
 !/examples/frame-0[123]-match.jpg
 !/examples/frame-0[123]-fuji.jpg
+!/examples/v850-test.png
+!/examples/anr-focus.png
+!/examples/anr-focus.csv
+!/examples/sp3000-counter.png
+!/examples/sp3000-detail.png
+!/examples/sp3000-color.png
+!/examples/sp3000.csv
+!/examples/sp3000-edges.csv
+!/examples/raised-focus.csv
+!/examples/raised-focus.png
+!/examples/raised-sharpening.png
+!/examples/raised-dpi.csv
+!/examples/raised-cafe.png
+!/examples/raised-cafe.preset.json
