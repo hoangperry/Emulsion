@@ -1,0 +1,23 @@
+# Errors in image loading and background rendering should be handled explicitly.
+opt_in_rules:
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - unhandled_throwing_task
+
+# Match xcrun swift-format's multiline layout and collection literals.
+opening_brace:
+  ignore_multiline_statement_conditions: true
+  ignore_multiline_function_signatures: true
+trailing_comma:
+  mandatory_comma: true
+
+# Keep the standard length and casing checks outside conventional math notation.
+identifier_name:
+  excluded:
+    - '^id$'
+    - '^[xyuvwh]$'          # image dimensions and coordinates
+    - '^[crgb]$'            # channel index and RGB samples
+    - '^[ijkn]$'            # indices and counts
+    - '^[abdpqt]$'          # paired values, offsets, points, quantiles and interpolation
+    - '^(cx|cy|dx|dy|fx|fy|ix|iy|vx|vy|xs)$'
+    - '^(xx|xy|yy|lo|hi)$'  # second moments and bounds

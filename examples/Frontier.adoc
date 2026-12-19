@@ -1,0 +1,38 @@
+= Emulsion 0.2 · Đối chiếu màu với Frontier SP-3000
+
+Ba khung phim 35 mm được quét trên Epson GT-X900 (V700) bằng Epson Scan 2 và lưu chung trong TIFF RGB 16 bit mỗi kênh.
+Emulsion tự căn dải phim, tách khung và bù độ sáng theo từng cột. Nhấp vào ảnh để xem bản 900 px.
+
+[cols="1,1,1",options="header"]
+|===
+|Emulsion · Tự động |Emulsion · Khớp bản lab |Fujifilm Frontier SP-3000
+
+|image:frame-01-auto.jpg[Khung 1 tự động,link=frame-01-auto.jpg]
+|image:frame-01-match.jpg[Khung 1 khớp mẫu,link=frame-01-match.jpg]
+|image:frame-01-fuji.jpg[Khung 1 từ lab,link=frame-01-fuji.jpg]
+
+|image:frame-02-auto.jpg[Khung 2 tự động,link=frame-02-auto.jpg]
+|image:frame-02-match.jpg[Khung 2 khớp mẫu,link=frame-02-match.jpg]
+|image:frame-02-fuji.jpg[Khung 2 từ lab,link=frame-02-fuji.jpg]
+
+|image:frame-03-auto.jpg[Khung 3 tự động,link=frame-03-auto.jpg]
+|image:frame-03-match.jpg[Khung 3 khớp mẫu,link=frame-03-match.jpg]
+|image:frame-03-fuji.jpg[Khung 3 từ lab,link=frame-03-fuji.jpg]
+|===
+
+Cột giữa dùng chính JPEG ở cột phải để ước lượng hướng, độ sáng, tương phản, bão hòa và cân bằng màu cho từng khung. Các ảnh được xoay cùng chiều để xem. Phạm vi cắt khác nhau giữa hai máy. So sánh này minh họa khả năng khớp một ảnh tham chiếu, chưa đo độ chính xác màu tuyệt đối hoặc độ phân giải quang học.
+
+== Thử trên macOS 14 trở lên
+
+Dùng Xcode với Swift 6. Lệnh `make arm64` tạo `.build/arm64/Emulsion.app` cho Apple Silicon. Dùng `make intel` trên máy Intel hoặc `make universal` để ghép cả hai kiến trúc. Ứng dụng yêu cầu chạy native. Để quét qua USB, cài `brew install sane-backends` bằng Homebrew cùng kiến trúc.
+
+. Đặt phim lên kính và chừa khe hiệu chuẩn. Mở phần quét Epson, xem trước 75 dpi và kiểm tra vùng phim. Chỉ dùng lại vùng đã lưu khi vị trí phim không đổi.
+. Chọn 1.200 dpi để quét cả dải. Có thể mở trực tiếp TIFF âm bản đã có. Dùng *Dải phim* để chỉnh các khung hoặc lấy mẫu nền phim.
+. Chọn từng khung rồi vào *Công thức* và chọn *Khớp bản lab cùng khung*. Dùng JPEG gốc của cùng khung để đối chiếu.
+. Chọn *Chỉ khung đủ* để bỏ các khung thiếu, rồi xuất TIFF 16-bit hoặc JPEG. Lưu công thức JSON để áp dụng lại cho đúng TIFF.
+
+== Kiểm tra
+
+`make test` chạy bộ kiểm thử. `make lint` cần SwiftLint. Các bài dùng ảnh riêng được đánh dấu bỏ qua khi thiếu dữ liệu. Bản phát triển đã được kiểm tra với TIFF thật và ảnh tham chiếu trên Apple Silicon. Bản Intel đã được biên dịch chéo và kiểm tra kiến trúc, chưa thử trên máy Mac Intel.
+
+Trên M4 Pro với hai TIFF khoảng 23–24 megapixel, trung vị của 7 lượt sau một lượt làm nóng cho bước căn dải, tách khung và bù sáng là 46–47 ms. Bản 0.1 mất 281–290 ms trên cùng dữ liệu. Phép đo này không tính đọc tệp, ảnh thu nhỏ hoặc thời gian cơ học của máy quét.

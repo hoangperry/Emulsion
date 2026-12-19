@@ -18,3 +18,12 @@
 *.log
 *.zip
 .DS_Store
+!/config/
+/config/*
+!/config/swiftlint.yml
+!/examples/
+/examples/*
+!/examples/Frontier.adoc
+!/examples/frame-0[123]-auto.jpg
+!/examples/frame-0[123]-match.jpg
+!/examples/frame-0[123]-fuji.jpg

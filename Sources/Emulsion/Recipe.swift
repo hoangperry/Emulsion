@@ -1,0 +1,134 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct Recipe: Codable {
+  let version: Int
+  let width, height: Int
+  let areas: [CGRect]
+  let partial: [Bool]
+  let edits: [Adjust]
+  let included: [Bool]
+  var frames: [Frame] { zip(areas, partial).map { Frame(rect: $0, partial: $1) } }
+
+  private func validate(_ image: Raster) throws {
+    let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+    guard version == 1, width == image.width, height == image.height,
+      (1...64).contains(areas.count), areas.count == partial.count,
+      areas.count == edits.count, edits.count == included.count,
+      edits.allSatisfy(\.isValid),
+      areas.allSatisfy({
+        $0.size.width >= 1 && $0.size.height >= 1 && bounds.contains($0)
+      })
+    else { throw Scanner.Failure("Công thức không hợp lệ hoặc kích thước ảnh không khớp.") }
+  }
+  static func encode(_ image: Raster, _ frames: [Frame], _ edits: [Adjust], _ included: [Bool])
+    throws -> Data
+  {
+    let value = Recipe(
+      version: 1, width: image.width, height: image.height, areas: frames.map(\.rect),
+      partial: frames.map(\.partial), edits: edits, included: included)
+    try value.validate(image)
+    return try JSONEncoder().encode(value)
+  }
+  static func decode(_ data: Data, for image: Raster) throws -> Recipe {
+    guard data.count <= 256 * 1024 else { throw CocoaError(.fileReadTooLarge) }
+    let value = try JSONDecoder().decode(Recipe.self, from: data)
+    try value.validate(image)
+    return value
+  }
+}
+
+extension Studio {
+  var selectedIndices: [Int] { included.indices.filter { included[$0] } }
+
+  func syncColors() async throws {
+    guard let strip else { return }
+    let current = adjust
+    let values = edits.map { previous in
+      var value = current
+      value.turns = previous.turns
+      value.mirrored = previous.mirrored
+      return value
+    }
+    let images = try await RenderPool.thumbnails(strip, frames: frames, edits: values)
+    try Task.checkCancellation()
+    edits = values
+    thumbs = images.map { $0 }
+    resetComparison()
+  }
+
+  func addFrame(_ rect: CGRect) {
+    guard let strip, frames.count < 64, rect.width >= 8, rect.height >= 8,
+      CGRect(x: 0, y: 0, width: strip.image.width, height: strip.image.height).contains(rect)
+    else { return }
+    let value = adjust
+    frames.append(Frame(rect: rect))
+    edits.append(value)
+    included.append(true)
+    thumbs.append(nil)
+    index = frames.count - 1
+  }
+
+  func removeFrame() {
+    guard frames.count > 1, frames.indices.contains(index) else { return }
+    let removed = index
+    index = max(0, index - 1)
+    frames.remove(at: removed)
+    edits.remove(at: removed)
+    included.remove(at: removed)
+    thumbs.remove(at: removed)
+    resetComparison()
+  }
+
+  func restoreFrames() {
+    guard let strip else { return }
+    index = 0
+    frames = strip.frames
+    edits = Array(repeating: initialAdjust, count: frames.count)
+    thumbs = originalThumbs.map { $0 }
+    included = Array(repeating: true, count: frames.count)
+    resetComparison()
+  }
+
+  func saveRecipe() {
+    guard let strip, let source else { return }
+    let panel = NSSavePanel()
+    panel.allowedContentTypes = [.json]
+    panel.nameFieldStringValue = source.deletingPathExtension().lastPathComponent + ".json"
+    guard panel.runModal() == .OK, let file = panel.url else { return }
+    do {
+      let data = try Recipe.encode(strip.image, frames, edits, included)
+      try data.write(to: file, options: .atomic)
+    } catch { self.error = error.localizedDescription }
+  }
+
+  func openRecipe() {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.json]
+    guard panel.runModal() == .OK, let file = panel.url else { return }
+    start("Đang nạp công thức") { try await self.applyRecipe(file) }
+  }
+
+  func applyRecipe(_ file: URL) async throws {
+    guard let strip, file.isFileURL, file.pathExtension.lowercased() == "json",
+      try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+    else {
+      throw Scanner.Failure("Chọn tệp JSON chứa công thức của dải phim.")
+    }
+    let recipe = try await background {
+      let handle = try FileHandle(forReadingFrom: file)
+      defer { try? handle.close() }
+      return try Recipe.decode(
+        try handle.read(upToCount: 256 * 1024 + 1) ?? Data(), for: strip.image)
+    }
+    let images = try await RenderPool.thumbnails(
+      strip, frames: recipe.frames, edits: recipe.edits)
+    try Task.checkCancellation()
+    self.index = 0
+    self.frames = recipe.frames
+    self.edits = recipe.edits
+    self.included = recipe.included
+    self.thumbs = images.map { $0 }
+    self.resetComparison()
+  }
+}
