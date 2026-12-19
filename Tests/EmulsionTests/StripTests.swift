@@ -3,7 +3,9 @@ import Testing
 
 @testable import Emulsion
 
-private func makeNegative(horizontal: Bool, slope: Double, length: Int = 505, offset: Int = 0)
+private func makeNegative(
+  horizontal: Bool, slope: Double, length: Int = 505, offset: Int = 0, pitch: Double = 152
+)
   -> Raster
 {
   let width = horizontal ? length : 180
@@ -16,9 +18,9 @@ private func makeNegative(horizontal: Bool, slope: Double, length: Int = 505, of
       let distance = abs(u - slope * v)
       let position = v + slope * u + 252 + Double(offset)
       guard distance < 70, position >= 8 else { continue }
-      let phase = (position - 8).truncatingRemainder(dividingBy: 152)
+      let phase = (position - 8).truncatingRemainder(dividingBy: pitch)
       if distance > 52, distance < 61, phase.truncatingRemainder(dividingBy: 19) < 8 { continue }
-      let photo = distance < 48 && phase >= 4 && phase < 148
+      let photo = distance < 48 && phase >= 4 && phase < pitch - 4
       let value: UInt16 = photo ? 14000 : 36000
       let index = (y * width + x) * 3
       pixels[index] = value
@@ -268,4 +270,11 @@ func identifiesLostBlueEvenWhenFilmBaseIsUsable() throws {
   let both = warning(high: true, low: true)
   #expect(both?.contains(tr("cả hai đầu", "both ends")) == true)
   #expect(both?.contains(decrease) == false && both?.contains(increase) == false)
+}
+
+@Test(arguments: [false, true])
+func distinguishesHalfFramesFromAnIncompleteTail(horizontal: Bool) {
+  let image = makeNegative(horizontal: horizontal, slope: 0.018, length: 503, pitch: 76)
+  let strip = StripDetector.detect(image)
+  #expect(strip.frames.map(\.partial) == [false, false, false, false, false, false, true])
 }

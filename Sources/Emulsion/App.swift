@@ -175,6 +175,7 @@ struct Workspace: View {
         .keyboardShortcut("o").buttonStyle(.plain).fixedSize()
       Divider().frame(height: 17)
       recipes.menuStyle(.borderlessButton)
+      ToolMenu(studio: studio).menuStyle(.borderlessButton)
       ProfileMenu(studio: studio).menuStyle(.borderlessButton)
       exports
     }.padding(.horizontal, 20).frame(height: 54)
@@ -215,10 +216,10 @@ struct Workspace: View {
         studio.save(all: true, format: .jpeg)
       }
       Divider()
-      let first = studio.filmLabel.exportNumber(at: 0, count: studio.frames.count)
-      let last = studio.filmLabel.exportNumber(
-        at: max(0, studio.frames.count - 1), count: studio.frames.count)
-      let range = String(format: "%02d → %02d", first, last)
+      let total = studio.frames.count
+      let first = studio.filmLabel.exportName(at: 0, count: total)
+      let last = studio.filmLabel.exportName(at: max(0, total - 1), count: total)
+      let range = "\(first) → \(last)"
       Toggle(
         tr("Đặt tên theo số phim", "Use film numbers") + "  ·  " + range,
         isOn: $studio.useFilmNumbers)

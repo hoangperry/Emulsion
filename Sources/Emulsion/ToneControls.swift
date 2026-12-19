@@ -55,6 +55,10 @@ struct ToneControls: View {
     }
     DisclosureGroup(tr("Làm nét", "Sharpening")) {
       VStack(alignment: .leading, spacing: 8) {
+        Toggle(
+          tr("Giữ hạt phim", "Protect Film Grain"),
+          isOn: Binding(
+            get: { adjust.grainAware == true }, set: { adjust.grainAware = $0 ? true : nil }))
         AdjustmentSlider(tr("Cường độ", "Amount"), $adjust.sharpness, 0...3, reset: 0)
         Stepper(
           tr("Bán kính   \(adjust.radius) px", "Radius   \(adjust.radius) px"),

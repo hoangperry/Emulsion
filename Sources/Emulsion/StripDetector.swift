@@ -18,14 +18,19 @@ enum StripDetector {
     let center = Int(film.center.rounded())
     guard center >= radius, center + radius <= width else { return fallback }
     let span = (center - radius)..<(center + radius)
-    let image = rotate(input, horizontal ? -film.slope : film.slope)
+    let angle = horizontal ? -film.slope : film.slope
+    let slope = abs(angle) * Double(length) < 0.5 ? 0 : angle
+    let image = rotate(input, slope)
     guard !Task.isCancelled else { return fallback }
     let rows = exposures(image, span, length, horizontal, film.width)
-    guard rows.count >= 2, rows.contains(where: { Double($0.count) > film.width * 0.87 }) else {
+    let half = isHalfFrame(rows, diameter: film.width)
+    guard rows.count >= 2, half || rows.contains(where: { Double($0.count) > film.width * 0.87 })
+    else {
       return fallback
     }
     let margin = Int(ceil(abs(film.slope) * Double(radius + abs(center - width / 2))))
-    let typical = frameLength(rows, valid: margin..<(length - margin), diameter: film.width)
+    let pitch = half ? film.width * 0.5 : film.width
+    let typical = frameLength(rows, valid: margin..<(length - margin), diameter: pitch)
     let frames = rows.map { interval in
       let row = interval.clamped(to: margin..<(length - margin))
       let rect =
@@ -34,7 +39,7 @@ enum StripDetector {
         : CGRect(x: span.lowerBound, y: row.lowerBound, width: span.count, height: row.count)
       let touchesEdge = row.lowerBound == margin || row.upperBound == length - margin
       let truncated = touchesEdge && typical - row.count > max(2, typical / 100)
-      return Frame(rect: rect, partial: truncated || Double(row.count) < film.width * 0.91)
+      return Frame(rect: rect, partial: truncated || Double(row.count) < pitch * 0.91)
     }
     let clipped = FlatField.hasClippedBase(image, rows: rows, span: span, horizontal: horizontal)
     let low = frames.contains { hasClippedShadows(image, rect: $0.rect) }
@@ -42,9 +47,17 @@ enum StripDetector {
       image, rows: rows, span: span, horizontal: horizontal, slope: film.slope)
     {
       return Strip(
-        image: balanced, frames: frames, corrected: true, clippedBase: clipped, clippedShadows: low)
+        image: balanced, frames: frames, corrected: true, clippedBase: clipped, clippedShadows: low,
+        deskewSlope: slope)
     }
-    return Strip(image: image, frames: frames, clippedBase: clipped, clippedShadows: low)
+    return Strip(
+      image: image, frames: frames, clippedBase: clipped, clippedShadows: low, deskewSlope: slope)
+  }
+
+  private static func isHalfFrame(_ rows: [Range<Int>], diameter: Double) -> Bool {
+    let halves = rows.filter { (0.43...0.60).contains(Double($0.count) / diameter) }
+    return halves.count >= 2 && halves.count >= rows.count - 1
+      && !rows.contains(where: { Double($0.count) > diameter * 0.60 })
   }
 
   // Prefer both boundaries. If a tightly cropped pair runs off both ends,

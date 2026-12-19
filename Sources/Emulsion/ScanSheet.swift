@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ScanSheet: View {
   @Bindable var studio: Studio
+  @State private var calibration = false
+  @State private var contacts = false
 
   var body: some View {
     VStack(spacing: 0) {
@@ -12,6 +14,9 @@ struct ScanSheet: View {
         Text("EPSON GT-X900  /  V700")
           .font(.caption.monospaced()).tracking(0.6).foregroundStyle(.secondary)
         Spacer()
+        Button(tr("Hiệu chuẩn…", "Calibrate…"), systemImage: "scope") { calibration = true }
+        Button(tr("Bảng ảnh…", "Proof Sheet…"), systemImage: "film.stack") { contacts = true }
+          .disabled(studio.previewRaster == nil)
         Button(tr("Đóng", "Close")) { studio.scanning = false }
           .keyboardShortcut(.cancelAction)
       }
@@ -31,6 +36,11 @@ struct ScanSheet: View {
     .disabled(studio.job != nil)
     .overlay { Busy(studio: studio) }
     .interactiveDismissDisabled(studio.job != nil)
+    .sheet(isPresented: $calibration) { CalibrationPanel(studio: studio) }
+    .sheet(isPresented: $contacts) { PreviewPanel(studio: studio) }
+    .sheet(item: $studio.scanPair) { pair in
+      PassPanel(studio: studio, first: pair.first, second: pair.second, mode: pair.mode)
+    }
   }
 
   private var previewPane: some View {
@@ -39,8 +49,11 @@ struct ScanSheet: View {
         Text(tr("CÁCH ĐẶT PHIM", "FILM MOUNT"))
           .font(.caption.weight(.semibold)).tracking(1)
         Spacer()
-        Text(studio.mount.source + " · " + tr("Lấy nét", "Focus") + " \(studio.mount.focus)")
-          .font(.caption.monospaced()).foregroundStyle(.secondary)
+        Text(
+          studio.mount.source + " · " + tr("Lấy nét", "Focus")
+            + " \(studio.calibrationFocus ?? studio.mount.focus)"
+        )
+        .font(.caption.monospaced()).foregroundStyle(.secondary)
       }
       .padding(.bottom, 9)
       Picker(tr("Cách đặt phim", "Film Mount"), selection: $studio.mount) {
@@ -88,15 +101,16 @@ struct ScanSheet: View {
   }
 
   private var mountHint: String {
-    switch studio.mount {
+    let notch = studio.calibrationNotch ?? 2
+    return switch studio.mount {
     case .anr:
       tr(
         "Căn phim giữa vùng quét hẹp và kiểm tra hai đầu.",
         "Center the film in the narrow area. Check both ends.")
     case .holder:
       tr(
-        "Chỉnh chân khay bằng tay về nấc 2 (giữa).",
-        "Set the holder feet to notch 2 (middle) by hand.")
+        "Chỉnh chân khay bằng tay về nấc \(notch).",
+        "Set the holder feet to notch \(notch) by hand.")
     case .glass:
       tr("Nếu phim được kê cao, thử ANR · TU.", "For raised film, try ANR · TU.")
     }

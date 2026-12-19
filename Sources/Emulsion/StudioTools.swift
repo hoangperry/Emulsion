@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum StudioPanel: String, Identifiable {
-  case profile, contact
+  case profile, contact, library, passes, quality, loupe, edges
   var id: String { rawValue }
 }
 
@@ -9,11 +9,13 @@ extension Studio {
   private var canOpenImage: Bool { panel == nil && !scanning && job == nil && error == nil }
   var shouldConfirmOpen: Bool { canOpenImage && pendingImage != nil }
 
-  func openWhenReady(_ url: URL) {
+  func openWhenReady(_ url: URL, cameraNegative: Bool = false, allowEdgeReading: Bool = true) {
     guard pendingImage == nil else { return }
     if canOpenImage && source == nil && strip == nil {
-      load(url)
+      load(url, cameraNegative: cameraNegative, allowEdgeReading: allowEdgeReading)
     } else {
+      pendingCamera = cameraNegative
+      pendingEdges = allowEdgeReading
       pendingImage = url
     }
   }
@@ -31,7 +33,10 @@ struct ConfirmDeferredOpen: ViewModifier {
       ), presenting: studio.pendingImage
     ) { url in
       Button(tr("Giữ ảnh hiện tại", "Keep Current Image"), role: .cancel) {}
-      Button(tr("Mở ảnh mới", "Open Image")) { studio.load(url) }
+      Button(tr("Mở ảnh mới", "Open Image")) {
+        studio.load(
+          url, cameraNegative: studio.pendingCamera, allowEdgeReading: studio.pendingEdges)
+      }
     } message: { url in
       let file = url.lastPathComponent
       Text(
@@ -77,11 +82,52 @@ struct ProfileMenu: View {
     }
     .fixedSize()
     .disabled(studio.strip == nil || studio.frames.isEmpty)
-    .sheet(item: $studio.panel) { panel in
-      switch panel {
-      case .contact: ContactSheetPanel(studio: studio)
-      case .profile: FilmProfilePanel(studio: studio)
+
+  }
+}
+
+struct ToolMenu: View {
+  @Bindable var studio: Studio
+  var body: some View {
+    Menu(tr("Công cụ", "Tools")) {
+      Button(tr("Ảnh âm bản từ máy ảnh…", "Camera Negative…"), systemImage: "camera") {
+        studio.openCamera()
       }
-    }
+      Button(tr("Thư viện phim…", "Film Library…"), systemImage: "books.vertical") {
+        studio.panel = .library
+      }
+      Button(
+        tr("Ghép hai lượt / Khử bụi IR…", "Merge Scans / IR Cleaning…"), systemImage: "square.stack"
+      ) {
+        studio.panel = .passes
+      }
+      Divider()
+      Group {
+        Button(tr("Kính lúp…", "Film Loupe…"), systemImage: "magnifyingglass") {
+          studio.panel = .loupe
+        }.keyboardShortcut("l")
+        Button(tr("Kiểm tra khung và bụi…", "Frame Quality & Dust…"), systemImage: "scope") {
+          studio.panel = .quality
+        }
+        Button(
+          studio.readingEdges
+            ? tr("Đang đọc viền…", "Reading Edges…") : tr("Thông tin viền phim…", "Film Edges…"),
+          systemImage: "barcode.viewfinder"
+        ) {
+          studio.panel = .edges
+        }.disabled(!studio.allowEdgeReading || !studio.initialAdjust.negative)
+      }.disabled(studio.frames.isEmpty)
+    }.fixedSize()
+      .sheet(item: $studio.panel) { panel in
+        switch panel {
+        case .library: LibraryPanel(studio: studio)
+        case .passes: PassPanel(studio: studio)
+        case .quality: QualityPanel(studio: studio)
+        case .loupe: FilmLoupePanel(studio: studio)
+        case .edges: EdgePanel(studio: studio)
+        case .contact: ContactSheetPanel(studio: studio)
+        case .profile: FilmProfilePanel(studio: studio)
+        }
+      }
   }
 }

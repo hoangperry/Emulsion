@@ -149,7 +149,7 @@ extension ContactSheetPrint {
     let ink = negative && (base?.green ?? 36500) > 19660 ? dark : light
     let frame = label.number(at: tile.number - 1)
     let marks = (tile.partial ? "*" : "") + (tile.simulated ? "†" : "")
-    let number = (frame >= 0 ? String(frame) : "") + marks
+    let number = (frame >= 0 ? String(frame) + label.suffix(at: tile.number - 1) : "") + marks
     let size = min(pitch * 0.323, slot.width / 5)
     let top = slot.minY - pitch * 0.79
     let bottom = slot.maxY + pitch * 1.065
@@ -168,7 +168,7 @@ extension ContactSheetPrint {
         number, x: slot.maxX, y: baseline, size: size, font: "HelveticaNeue-Medium",
         alignRight: true, color: ink)
     }
-    if frame >= 0 && slot.width > size * 7 {
+    if frame >= 0 && label.format != .half && label.firstA != true && slot.width > size * 7 {
       let half = label.descending ? frame : frame - 1
       if half >= 0 {
         text(

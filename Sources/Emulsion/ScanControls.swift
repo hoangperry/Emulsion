@@ -108,6 +108,18 @@ struct ScanControls: View {
     }
   }
 
+  private var pairButton: some View {
+    let levels = "\(studio.scanBrightness) / \(ScanPair.alternate(studio.scanBrightness))"
+    return Menu(tr("Quét hai lượt…", "Scan Pair…")) {
+      Button(tr("Hai độ sáng", "Two Brightness Levels") + " · " + levels) {
+        studio.capturePair()
+      }
+      Button(tr("RGB + IR · Thử nghiệm", "RGB + IR · Experimental")) {
+        studio.capturePair(mode: .infrared)
+      }
+    }
+  }
+
   private func captureActions(fits: Bool) -> some View {
     VStack(spacing: 10) {
       if studio.scanBrightness == -2 {
@@ -126,6 +138,7 @@ struct ScanControls: View {
         Text(String(format: "≈ %.1f MP   ·   %.0f MB", megapixels, megapixels * 6))
           .font(.caption.monospaced()).foregroundStyle(.secondary)
       }
+      pairButton.disabled(!fits)
       HStack {
         Button {
           studio.capture(preview: false)

@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 struct ContactSheetPanel: View {
   @Bindable var studio: Studio
   @Environment(\.dismiss) private var dismiss
+  @State private var loupe = false
   @State private var title = ""
   @State private var style = ContactSheet.Style.filmstrip
   @State private var negative = false
@@ -25,7 +26,6 @@ struct ContactSheetPanel: View {
       _useScannedEdges = State(initialValue: first.scannedEdges)
     }
   }
-
   private var assembled: Bool {
     style == .filmstrip && fullRoll && showingRoll && !studio.proofRoll.isEmpty
   }
@@ -85,6 +85,8 @@ struct ContactSheetPanel: View {
         Text(assembled ? studio.proofRoll.label.stock : studio.source?.lastPathComponent ?? "")
           .font(.system(.caption, design: .monospaced))
           .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+        Toggle(tr("Kính lúp 4×", "Loupe 4×"), systemImage: "magnifyingglass", isOn: $loupe)
+          .toggleStyle(.button).keyboardShortcut("l").disabled(!ready)
         Button(tr("Đóng", "Close")) { dismiss() }.keyboardShortcut(.cancelAction)
       }.padding(.horizontal, 20).padding(.vertical, 15)
       Divider()
@@ -109,20 +111,20 @@ struct ContactSheetPanel: View {
     .interactiveDismissDisabled(saving)
     .task(id: current) { await refresh(current) }
   }
-
   private var proof: some View {
     ZStack {
       if let (previous, image) = preview, previous.selection == request.selection {
-        picture(image).shadow(color: .black.opacity(0.42), radius: 12, y: 5)
-          .padding(22)
-          .accessibilityLabel(tr("Bản xem trước bảng ảnh", "Contact sheet preview"))
+        picture(image).modifier(LoupeOverlay(image: image, enabled: loupe, zoom: 4)).shadow(
+          color: .black.opacity(0.42), radius: 12, y: 5
+        )
+        .padding(22)
+        .accessibilityLabel(tr("Bản xem trước bảng ảnh", "Contact sheet preview"))
       }
       if !ready, failure == nil, preview?.0.selection != request.selection {
         ProgressView(tr("Đang ghép ảnh", "Preparing sheet"))
       }
     }
   }
-
   private var controls: some View {
     VStack(alignment: .leading, spacing: 13) {
       field(tr("Kiểu trình bày", "Layout")) { name in
@@ -192,7 +194,6 @@ struct ContactSheetPanel: View {
         .fixedSize(horizontal: false, vertical: true)
     }
   }
-
   private func field<Content: View>(_ name: String, @ViewBuilder content: (String) -> Content)
     -> some View
   {
@@ -222,6 +223,7 @@ extension ContactSheetPanel {
           HStack(spacing: 4) {
             TextField(name, value: first, format: .number.grouping(.never))
               .multilineTextAlignment(.center).monospacedDigit().frame(width: 46)
+            if studio.filmLabel.firstA == true { Text("A").monospaced() }
             Stepper(name, value: first, in: 0...99).labelsHidden()
           }
         }.fixedSize()
@@ -244,14 +246,12 @@ extension ContactSheetPanel {
       }
     }
   }
-
   private var exportTitle: String {
     if saving { return tr("Đang lưu…", "Saving…") }
     if assembled { return tr("Xuất JPEG cả cuộn…", "Export roll JPEG…") }
     if request.selection.fullRoll { return tr("Xuất JPEG dải này…", "Export strip JPEG…") }
     return tr("Xuất JPEG…", "Export JPEG…")
   }
-
   private var exportControls: some View {
     VStack(alignment: .leading, spacing: 12) {
       if let failure {
@@ -281,7 +281,6 @@ extension ContactSheetPanel {
       }.buttonStyle(.borderedProminent).controlSize(.large).tint(amber).disabled(!ready)
     }
   }
-
   private var description: String {
     if request.selection.scannedEdges {
       return tr(
@@ -354,7 +353,6 @@ extension ContactSheetPanel {
       if !Task.isCancelled { failure = error.localizedDescription }
     }
   }
-
   private func addStrip() {
     guard ready, !assembled, let (key, sheet) = cached, key == request.selection else { return }
     do {
@@ -367,7 +365,6 @@ extension ContactSheetPanel {
       failure = error.localizedDescription
     }
   }
-
   private func save() {
     guard ready, let (_, image) = preview else { return }
     let panel = NSSavePanel()

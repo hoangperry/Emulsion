@@ -51,8 +51,13 @@ enum RasterIO {
       let rawHeight = metadata[kCGImagePropertyPixelHeight] as? Int,
       valid(rawWidth, rawHeight),
       let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
-      valid(image.width, image.height),
-      let space = CGColorSpace(name: CGColorSpace.sRGB)
+      valid(image.width, image.height)
+    else { throw CocoaError(.fileReadCorruptFile) }
+    return try unpack(image, metadata: metadata)
+  }
+
+  static func unpack(_ image: CGImage, metadata: [CFString: Any]) throws -> Raster {
+    guard valid(image.width, image.height), let space = CGColorSpace(name: CGColorSpace.sRGB)
     else { throw CocoaError(.fileReadCorruptFile) }
     let orientation = metadata[kCGImagePropertyOrientation] as? Int ?? 1
     let rotated = (5...8).contains(orientation)

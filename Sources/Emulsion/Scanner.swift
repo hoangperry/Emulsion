@@ -34,8 +34,16 @@ enum Scanner {
   }
 
   static func arguments(
-    dpi: Int, rect: CGRect?, preview: Bool = false, brightness: Int = 0, mount: ScanMount = .glass
+    dpi: Int, rect: CGRect?, preview: Bool = false, brightness: Int = 0, mount: ScanMount = .glass,
+    focus: Int? = nil, infrared: Bool = false
   ) throws -> [String] {
+    guard !infrared || (!preview && rect != nil && brightness == 0) else {
+      throw Failure(tr("Vùng IR không hợp lệ.", "Invalid infrared scan settings."))
+    }
+    let position = focus ?? mount.focus
+    guard (0...254).contains(position) else {
+      throw Failure(tr("Mức lấy nét phải từ 0 đến 254.", "Focus must be between 0 and 254."))
+    }
     guard (-2...0).contains(brightness) else {
       throw Failure(tr("Độ sáng máy quét không hợp lệ.", "Invalid scanner brightness."))
     }
@@ -46,9 +54,10 @@ enum Scanner {
     let base =
       [
         "-d", "epson2:", "--format=tiff", "--source", mount.source,
-        "--mode", "Color", "--depth", preview ? "8" : "16", "--resolution", String(dpi),
+        "--mode", infrared ? "Infrared" : "Color", "--depth", preview ? "8" : "16", "--resolution",
+        String(dpi),
         "--color-correction", "None", "--film-type", "Positive Film", "--focus",
-        String(mount.focus),
+        String(position),
       ] + (preview ? ["--preview=yes"] : [])
       + (preview || brightness == 0 ? [] : ["--brightness", String(brightness)])
     guard let rect else { return base }
@@ -68,18 +77,21 @@ enum Scanner {
 
   static func capture(
     to url: URL, dpi: Int, rect: CGRect?, preview: Bool = false, brightness: Int = 0,
-    mount: ScanMount = .glass
+    mount: ScanMount = .glass, focus: Int? = nil, infrared: Bool = false, probe: Bool = false
   ) async throws {
     guard isNativeProcess else {
       throw Failure(
         tr("Cần chạy Emulsion trực tiếp trên chip của máy.", "Run Emulsion natively on this Mac."))
     }
     let options = try arguments(
-      dpi: dpi, rect: rect, preview: preview, brightness: brightness, mount: mount)
+      dpi: dpi, rect: rect, preview: preview, brightness: brightness, mount: mount, focus: focus,
+      infrared: infrared)
+    try await execute(
+      options, to: url, dpi: dpi, mode: (preview, infrared), probe: probe ? mount : nil)
+  }
+
+  private static func scannerBinary() throws -> String {
     let manager = FileManager.default
-    guard url.isFileURL, !manager.fileExists(atPath: url.path) else {
-      throw Failure(tr("Chọn tên tệp mới để lưu ảnh quét.", "Choose a new filename for the scan."))
-    }
     guard
       let binary = ["/opt/homebrew/bin/scanimage", "/usr/local/bin/scanimage"]
         .first(where: {
@@ -93,6 +105,18 @@ enum Scanner {
         ))
     }
 
+    return binary
+  }
+
+  private static func execute(
+    _ options: [String], to url: URL, dpi: Int, mode: (preview: Bool, infrared: Bool),
+    probe: ScanMount?
+  ) async throws {
+    let manager = FileManager.default
+    guard url.isFileURL, !manager.fileExists(atPath: url.path) else {
+      throw Failure(tr("Chọn tên tệp mới để lưu ảnh quét.", "Choose a new filename for the scan."))
+    }
+    let binary = try scannerBinary()
     let directory = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try manager.createDirectory(
       at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -108,16 +132,49 @@ enum Scanner {
     let output = directory.appendingPathComponent("scan.tiff")
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/arch")
-    process.arguments = ["-" + nativeArchitecture, binary] + options + ["-o", output.path]
+    let prefix = ["-" + nativeArchitecture, binary]
+    if let mount = probe {
+      let report = directory.appendingPathComponent("capabilities")
+      try Data().write(to: report)
+      process.arguments = prefix + ["-d", "epson2:", "--source", mount.source, "-A"]
+      process.standardOutput = try FileHandle(forWritingTo: report)
+    } else {
+      process.arguments = prefix + options + ["-o", output.path]
+    }
     process.standardError = errors
     process.environment = ["LC_ALL": "C", "SANE_CONFIG_DIR": directory.path]
-    try await run(process, timeout: .seconds(dpi <= 150 ? 240 : 1800))
-    try validateOutput(output, log: log, status: process.terminationStatus, preview: preview)
+    try await run(process, timeout: .seconds(probe != nil ? 90 : (dpi <= 150 ? 240 : 1800)))
+    if probe != nil && process.terminationStatus == 0 {
+      let report = directory.appendingPathComponent("capabilities")
+      let options =
+        try String(contentsOf: report, encoding: .utf8) + "\n"
+        + String(contentsOf: log, encoding: .utf8)
+      guard hasInfrared(options) else {
+        throw Failure(
+          tr(
+            "Driver không báo chế độ Infrared. Hãy nhập kênh IR từ tệp TIFF.",
+            "This driver does not list Infrared. Import a registered IR TIFF instead."))
+      }
+      return
+    }
+    try validateOutput(
+      output, log: log, status: process.terminationStatus, preview: mode.preview,
+      infrared: mode.infrared)
     try Task.checkCancellation()
     try manager.moveItem(at: output, to: url)
   }
 
-  private static func validateOutput(_ output: URL, log: URL, status: Int32, preview: Bool) throws {
+  static func hasInfrared(_ options: String) -> Bool {
+    options.split(whereSeparator: \.isNewline).contains { line in
+      let words = line.split(whereSeparator: \.isWhitespace)
+      return words.count > 1 && words[0] == "--mode"
+        && words[1].split(separator: "|").contains("Infrared")
+    }
+  }
+
+  private static func validateOutput(
+    _ output: URL, log: URL, status: Int32, preview: Bool, infrared: Bool
+  ) throws {
     guard status == 0 else {
       let reason = (try? String(contentsOf: log, encoding: .utf8))?.suffix(400) ?? ""
       throw Failure(
@@ -125,6 +182,13 @@ enum Scanner {
           "Không quét được. Kiểm tra nguồn, cáp USB và đóng ứng dụng khác đang dùng Epson.",
           "Scan failed. Check the power and USB cable, then close other apps using the scanner.")
           + " \(reason)")
+    }
+    if infrared {
+      guard PassProcessor.compatible(output, infrared: true) else {
+        throw Failure(
+          tr("Lượt IR không trả về ảnh xám hợp lệ.", "Infrared did not return a grayscale TIFF."))
+      }
+      return
     }
     guard let source = CGImageSourceCreateWithURL(output as CFURL, nil),
       let details = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],

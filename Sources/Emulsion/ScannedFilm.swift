@@ -85,7 +85,7 @@ struct ScannedFilm {
       if next { bright += 1 }
       light = next
     }
-    return (3...12).contains(holes) && (20...85).contains(bright)
+    return (3...20).contains(holes) && (20...85).contains(bright)
   }
 }
 

@@ -6,6 +6,9 @@ struct FilmLabel: Equatable, Codable, Sendable {
   var first = 1
   var descending = false
   var reversed: Bool?
+  var firstA: Bool?
+  var format: EdgeFormat?
+  var dxCode: String?
 
   var stockText: String {
     get { stock }
@@ -25,13 +28,33 @@ struct FilmLabel: Equatable, Codable, Sendable {
   }
 
   var isValid: Bool {
-    (0...99).contains(first) && stock.count <= 40
+    if let dxCode {
+      guard let match = dxCode.wholeMatch(of: /([0-9]{1,3})-([0-9]{1,2})/),
+        let product = Int(match.1), let generation = Int(match.2),
+        (1...127).contains(product), (0...15).contains(generation)
+      else { return false }
+    }
+    return (0...99).contains(first) && stock.count <= 40
       && stock.rangeOfCharacter(from: .newlines.union(.controlCharacters)) == nil
   }
 
   // Negative numbers identify frames beyond the start of a descending roll.
   func number(at index: Int) -> Int {
-    descending ? first - index : first + index
+    let value = tick(at: index)
+    return value < 0 ? (value - 1) / 2 : value / 2
+  }
+
+  private func tick(at index: Int) -> Int {
+    first * 2 + (firstA == true ? 1 : 0) + (descending ? -index : index) * (format == .half ? 1 : 2)
+  }
+
+  func suffix(at index: Int) -> String {
+    tick(at: index).isMultiple(of: 2) ? "" : "A"
+  }
+
+  func exportName(at index: Int, count: Int) -> String {
+    let position = Self.stripIndex(index, count: count, reversed: reversed == true)
+    return String(format: "%02d", number(at: position)) + suffix(at: position)
   }
 }
 

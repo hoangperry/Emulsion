@@ -50,13 +50,7 @@ enum ColorEngine {
         }
       }
     }
-    if adjust.dust {
-      output = try removeSpots(Raster(width: width, height: height, pixels: output)).pixels
-    }
-    if adjust.sharpness > 0 {
-      let radius = max(1, Int((Double(adjust.radius) * scale).rounded()))
-      try sharpen(&output, width: width, height: height, radius: radius, amount: adjust.sharpness)
-    }
+    try finish(&output, width: width, height: height, scale: scale, adjust: adjust)
     let dpi = scale == 1 ? image.dpi : nil
     return Raster(
       width: width, height: height, pixels: output,
@@ -213,12 +207,58 @@ enum ColorEngine {
 }
 
 extension ColorEngine {
+  static func finish(
+    _ output: inout [UInt16], width: Int, height: Int, scale: Double, adjust: Adjust
+  ) throws {
+    if adjust.dust {
+      output = try removeSpots(Raster(width: width, height: height, pixels: output)).pixels
+    }
+    if adjust.sharpness > 0 {
+      let radius = max(1, Int((Double(adjust.radius) * scale).rounded()))
+      let threshold = adjust.grainAware == true ? grainFloor(output, width: width) : nil
+      try sharpen(
+        &output, size: (width, height), radius: radius,
+        amount: adjust.sharpness, threshold: threshold)
+    }
+  }
+
+  // Median second difference estimates grain without counting smooth gradients as noise.
+  // Keep a modest floor on exceptionally flat frames and clamp for highly textured scenes.
+  private static func grainFloor(_ pixels: [UInt16], width: Int) -> Double {
+    var samples: [Int] = []
+    let count = pixels.count / 3
+    for i in stride(from: 1, to: count - 1, by: max(1, count / 24000)) {
+      guard i % width > 0, i % width < width - 1 else { continue }
+      let j = i * 3 + 1
+      samples.append(abs(2 * Int(pixels[j]) - Int(pixels[j - 3]) - Int(pixels[j + 3])))
+    }
+    let median = samples.isEmpty ? 0 : samples.sorted()[samples.count / 2]
+    return Double(min(4000, max(1200, median * 2))) * 256
+  }
+
+  // Opposite samples agree around an isolated grain, diverge across a real edge.
+  private static func edgeWeight(
+    _ rows: [Int], size: (Int, Int), at point: (Int, Int), radius: Int, floor: Double
+  ) -> Double {
+    let (width, height) = size
+    let (x, y) = point
+    let diameter = 2 * radius + 1
+    let center = y % diameter * width
+    let above = max(0, y - radius) % diameter * width
+    let below = min(height - 1, y + radius) % diameter * width
+    let dx = abs(rows[center + min(width - 1, x + radius)] - rows[center + max(0, x - radius)])
+    let dy = abs(rows[below + x] - rows[above + x])
+    let weight = min(1, max(0, (Double(max(dx, dy)) / floor - 1) / 2))
+    return weight * weight * (3 - 2 * weight)
+  }
+
   // An unsharp mask on luma preserves channel differences. Keep just the unmodified
   // rows inside the moving box, so even large scans need no second full-size image.
   private static func sharpen(
-    _ pixels: inout [UInt16], width: Int, height: Int,
-    radius: Int, amount: Double
+    _ pixels: inout [UInt16], size: (Int, Int),
+    radius: Int, amount: Double, threshold: Double?
   ) throws {
+    let (width, height) = size
     let diameter = 2 * radius + 1
     var rows = [Int](repeating: 0, count: width * diameter)
     var columns = [Int](repeating: 0, count: width)
@@ -245,7 +285,11 @@ extension ColorEngine {
         let countX = min(width, x + radius + 1) - max(0, x - radius)
         let blur = Double(sum) / Double(countX * countY)
         let detail = Double(rows[center + x]) - blur
-        let delta = Int((detail * amount / 256).rounded())
+        let weight =
+          threshold.map {
+            edgeWeight(rows, size: (width, height), at: (x, y), radius: radius, floor: $0)
+          } ?? 1
+        let delta = Int((detail * amount * weight / 256).rounded())
         let i = 3 * (y * width + x)
         for c in 0..<3 { pixels[i + c] = UInt16(clamping: Int(pixels[i + c]) + delta) }
       }

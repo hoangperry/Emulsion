@@ -51,6 +51,7 @@ extension ContactSheet {
   }
 
   func filmNumbers(_ label: FilmLabel) throws -> [Int] {
+    guard label.format != .half else { throw RollNumberError() }
     return try tiles.map { tile in
       let number = label.number(at: tile.number - 1)
       guard (1...40).contains(number) else { throw RollNumberError() }
@@ -70,7 +71,7 @@ extension ContactSheet {
     var errorDescription: String? {
       tr(
         "Chọn các khung có số từ 1 đến 40 hoặc dùng Vừa ảnh.",
-        "Use frame numbers 1–40 or switch to Fit scans.")
+        "Use frames 1–40. For half frames, choose Fit scans.")
     }
   }
 }

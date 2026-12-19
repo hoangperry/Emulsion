@@ -29,7 +29,8 @@ struct ProofRoll: Sendable {
     let numbers = try proof.filmNumbers(incoming)
     let stock = incoming.stock.trimmingCharacters(in: .whitespacesAndNewlines)
     if let first = entries.first?.proof {
-      guard proof.negative == first.negative, proof.scannedEdges == first.scannedEdges
+      guard proof.negative == first.negative, proof.scannedEdges == first.scannedEdges,
+        (label.firstA == true) == (incoming.firstA == true)
       else { throw Problem.appearance }
       guard
         stock.isEmpty || label.stock.isEmpty
@@ -41,7 +42,8 @@ struct ProofRoll: Sendable {
     let descending = isEmpty ? incoming.descending : label.descending
     let anchor = FilmLabel(
       stock: label.stock.isEmpty ? stock : label.stock, first: descending ? 40 : 1,
-      descending: descending)
+      descending: descending, firstA: incoming.firstA, format: incoming.format,
+      dxCode: incoming.dxCode)
     let entry = Entry(name: name, numbers: numbers, proof: proof)
     return Self(entries: entries + [entry], label: anchor)
   }

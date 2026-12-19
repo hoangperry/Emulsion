@@ -23,9 +23,13 @@ struct ProofRollContents: View {
           }
           VStack(alignment: .leading, spacing: 3) {
             Text(entry.name).lineLimit(1).truncationMode(.middle)
-            Text(entry.numbers.map { String(format: "%02d", $0) }.joined(separator: "  "))
-              .font(.system(.caption, design: .monospaced)).foregroundStyle(amber)
-              .fixedSize(horizontal: false, vertical: true)
+            Text(
+              entry.numbers.map {
+                String(format: "%02d", $0) + (roll.label.firstA == true ? "A" : "")
+              }.joined(separator: "  ")
+            )
+            .font(.system(.caption, design: .monospaced)).foregroundStyle(amber)
+            .fixedSize(horizontal: false, vertical: true)
           }
           Spacer()
           Button {

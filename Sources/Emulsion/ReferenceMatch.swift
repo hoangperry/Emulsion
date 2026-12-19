@@ -47,6 +47,7 @@ enum ReferenceMatch {
     result.dust = adjust.dust
     result.sharpness = adjust.sharpness
     result.radius = adjust.radius
+    result.grainAware = adjust.grainAware
     return result
   }
 

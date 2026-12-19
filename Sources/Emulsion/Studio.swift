@@ -120,6 +120,18 @@ enum ExportFormat: Sendable {
   var scanning = false
   var panel: StudioPanel?
   var pendingImage: URL?
+  var pendingCamera = false
+  var pendingEdges = true
+  var cameraNegative = false
+  var allowEdgeReading = true
+  var edgeReading: EdgeReading?
+  var readingEdges = false
+  var edgeError: String?
+  var edgeTask: Task<Void, Never>?
+  var previewRaster: Raster?
+  var calibrationNotch: Int?
+  var calibrationFocus = CalibrationProfile.load(mount: .glass)?.focus
+  var scanPair: ScanPair?
   var releaseMonitor = false
   static let monitorID = "com.epson.scannermonitor"
   var monitor: NSRunningApplication? {
@@ -145,7 +157,7 @@ enum ExportFormat: Sendable {
   var mount: ScanMount = .glass {
     didSet { if oldValue != mount { resetForMount() } }
   }
-  var scanBrightness = 0
+  var scanBrightness = CalibrationProfile.load(mount: .glass)?.brightness ?? 0
   var adjust: Adjust {
     get { edits.indices.contains(index) ? edits[index] : Adjust() }
     set { if edits.indices.contains(index) { edits[index] = newValue } }
@@ -171,26 +183,37 @@ enum ExportFormat: Sendable {
   }
   func open() {
     let panel = NSOpenPanel()
-    panel.allowedContentTypes = [.tiff, .png, .jpeg]
+    panel.allowedContentTypes = CameraImport.formats
     if panel.runModal() == .OK, let url = panel.url { openWhenReady(url) }
   }
-  func load(_ url: URL, recipe: URL? = nil) {
+  func load(
+    _ url: URL, recipe: URL? = nil, cameraNegative: Bool = false, allowEdgeReading: Bool = true
+  ) {
     start(tr("Đang tách khung", "Detecting frames")) {
-      try await self.install(url)
+      try await self.install(
+        url, cameraNegative: cameraNegative, allowEdgeReading: allowEdgeReading)
       if let recipe { try await self.applyRecipe(recipe) }
     }
   }
-  func install(_ url: URL) async throws {
-    let positive = ["jpg", "jpeg", "png"].contains(url.pathExtension.lowercased())
+  func install(
+    _ url: URL, cameraNegative: Bool = false, restoring: LibraryStrip? = nil,
+    allowEdgeReading: Bool = true
+  ) async throws {
+    let raw = CameraImport.isRaw(url)
+    let camera = raw || (restoring?.cameraNegative ?? cameraNegative)
+    let positive =
+      !camera && ["jpg", "jpeg", "png", "heic", "heif"].contains(url.pathExtension.lowercased())
     let started = CFAbsoluteTimeGetCurrent()
     let roll = try await background {
-      let image = try RasterIO.read(url)
+      let capture = try raw ? CameraImport.readRaw(url) : nil
+      let image = try capture?.image ?? RasterIO.read(url)
       if positive {
         return Strip(
           image: image,
           frames: [Frame(rect: CGRect(x: 0, y: 0, width: image.width, height: image.height))])
       }
       var strip = StripDetector.detect(image)
+      strip.rawFileDigest = capture?.digest
       strip.balance = try FilmBalance.measure(strip)
       return strip
     }
@@ -199,21 +222,30 @@ enum ExportFormat: Sendable {
     let initial = Array(repeating: startingGrade, count: roll.frames.count)
     let images = try await RenderPool.thumbnails(roll, frames: roll.frames, edits: initial)
     try Task.checkCancellation()
+    let saved = try await restoring?.decoded(for: roll)
+    let display =
+      if let saved {
+        try await RenderPool.thumbnails(roll, frames: saved.frames, edits: saved.edits)
+      } else { images }
+    try Task.checkCancellation()
     openMilliseconds = (CFAbsoluteTimeGetCurrent() - started) * 1000
     originalThumbs = images
     overview = nil
     initialAdjust = startingGrade
     resetComparison()
-    included = Array(repeating: true, count: images.count)
-    index = 0
+    included = saved?.included ?? Array(repeating: true, count: images.count)
+    index = restoring?.index ?? 0
     source = url
     strip = roll
-    filmLabel = FilmLabel()
-    useFilmNumbers = false
-    frames = roll.frames
-    thumbs = images.map { $0 }
-    edits = initial
-    mode = images.count > 1 ? Self.lightTable : 0
+    self.cameraNegative = camera
+    self.allowEdgeReading = restoring?.allowEdgeReading ?? allowEdgeReading
+    filmLabel = saved?.filmLabel ?? FilmLabel()
+    useFilmNumbers = restoring?.useFilmNumbers ?? false
+    frames = saved?.frames ?? roll.frames
+    thumbs = display.map { $0 }
+    edits = saved?.edits ?? initial
+    mode = display.count > 1 ? Self.lightTable : 0
+    readFilmEdges(automatic: !positive && saved == nil)
   }
   func refresh() async {
     guard let strip, frames.indices.contains(index) else { return }
@@ -299,9 +331,12 @@ extension Studio {
     for (i, number) in zip(indices, numbers) {
       try Task.checkCancellation()
       status = tr("Đang xuất khung \(number)", "Exporting frame \(number)")
+      let fileNumber =
+        useFilmNumbers
+        ? filmLabel.exportName(at: i, count: frames.count) : String(format: "%02d", number)
       try await background {
         let result = try ColorEngine.render(strip, frame: frames[i], adjust: edits[i], maxSide: 0)
-        let name = String(format: "%02d", number) + (frames[i].partial ? "-partial" : "")
+        let name = fileNumber + (frames[i].partial ? "-partial" : "")
         for ext in format.extensions {
           try Task.checkCancellation()
           try RasterIO.write(result, to: temp.appendingPathComponent(name + "." + ext))

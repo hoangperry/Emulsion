@@ -1,12 +1,17 @@
 import SwiftUI
 
 extension Studio {
-  func capture(preview: Bool, batch: Bool = false) {
+  func capturePreviewFrames(_ regions: [CGRect]) {
+    capture(preview: false, batch: regions.count > 1, selection: regions)
+  }
+
+  func capture(preview: Bool, batch: Bool = false, selection: [CGRect]? = nil) {
     guard job == nil else { return }
     let mount = self.mount
     let resolution = preview ? previewDPI : dpi
     let brightness = preview ? 0 : scanBrightness
-    let regions = batch ? candidates : [region]
+    let regions = selection ?? (batch ? candidates : [region])
+    let focus = calibrationFocus
     guard let destinations = scanFiles(preview: preview, regions: regions) else { return }
     error = nil
     let title =
@@ -33,7 +38,7 @@ extension Studio {
         self.status = "\(label) · \(resolution) dpi"
         try await Scanner.capture(
           to: file, dpi: resolution, rect: preview ? nil : regions[i], preview: preview,
-          brightness: brightness, mount: mount)
+          brightness: brightness, mount: mount, focus: focus)
         completed.append(file)
       }
       guard self.mount == mount else { return }
@@ -43,17 +48,18 @@ extension Studio {
       if preview {
         try await self.usePreview(destinations[0], dpi: resolution)
       } else if self.source != nil {
-        self.openWhenReady(destinations[0])
+        self.openWhenReady(destinations[0], allowEdgeReading: mount != .holder)
         self.scanning = false
       } else {
         self.status = tr("Đang tách khung", "Detecting frames")
-        try await self.install(destinations[0])
+        try await self.install(destinations[0], allowEdgeReading: mount != .holder)
         self.scanning = false
       }
     }
   }
 
   private func clearPreview() {
+    previewRaster = nil
     board = nil
     region = .zero
     candidates = []
@@ -65,21 +71,25 @@ extension Studio {
     clearPreview()
     error = nil
     dpi = mount == .glass ? 1200 : 2400
-    scanBrightness = mount == .glass ? 0 : -1
+    let profile = CalibrationProfile.load(mount: mount, defaults: defaults)
+    calibrationFocus = profile?.focus
+    calibrationNotch = profile?.notch
+    scanBrightness = profile?.brightness ?? (mount == .glass ? 0 : -1)
     remembered = ScanArea.decode(
       defaults.array(forKey: mount.areaKey) as? [Double] ?? [], mount: mount)
   }
 
   func usePreview(_ file: URL, dpi: Int) async throws {
     let mount = self.mount
-    let (image, areas, clipped) = try await background {
+    let (image, areas, clipped, raster) = try await background {
       let raster = try RasterIO.read(file)
       let areas = BedDetector.regions(in: raster, dpi: dpi, mount: mount)
-      return (try RasterIO.cgImage(raster), areas, BedDetector.hasRedClipping(raster))
+      return (try RasterIO.cgImage(raster), areas, BedDetector.hasRedClipping(raster), raster)
     }
     try Task.checkCancellation()
     guard self.mount == mount else { return }
     previewClipped = clipped
+    previewRaster = raster
     board = image
     boardDPI = dpi
     candidates = areas
@@ -120,7 +130,7 @@ extension Studio {
     return (1...count).map { folder.appendingPathComponent("GT-X900-\(id)-\($0).tif") }
   }
 
-  private func quitMonitorIfRequested() async throws {
+  func quitMonitorIfRequested() async throws {
     guard releaseMonitor, let app = monitor else { return }
     guard app.terminate() else {
       throw Scanner.Failure(
