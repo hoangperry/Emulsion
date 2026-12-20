@@ -96,7 +96,15 @@ enum WhiteFrame {
     let v = portrait ? x : y
     let gate = opening(x: u, y: v, width: width, height: height, scale: scale)
     let scene = extensionColor(image, x: x - pad, y: y - pad)
-    return transition(scene, gate: gate, x: u, y: v, scale: scale)
+    let color = transition(scene, gate: gate, x: u, y: v, scale: scale)
+    let dx = (Double(width - u) - 0.5) / scale
+    let dy = (Double(height - v) - 0.5) / scale
+    guard dx < 52, dy < 24, gate.depth < 0 else { return color }
+    // The last bit of dye runs diagonally across the paper, away from the arc.
+    let drift = dy - 13.8 - (dx - 30) * 0.19
+    let mark = hypot((dx - 30) / 14, drift / 4.8)
+    let pigment = smooth(1.35 - mark) * (1 + noise(u, v) * 0.28)
+    return color - RGB(50, 101, 129) * pigment * (1 - scene.y / 255)
   }
 
   // Extend only the outer few samples. A full reflection doubles letters and
@@ -141,7 +149,7 @@ enum WhiteFrame {
     let stain = vertical.shoulder + (horizontal.shoulder - vertical.shoulder) * mix
     // The bottom rail ends just before the short amber mark at the right.
     // Vary its outer edge while the underlying picture follows the same arc.
-    let gap = right && bottom ? smooth((dx - 35) / 9) * smooth((61 - dx) / 10) : 0
+    let gap = right && bottom ? smooth((66 - dx) / 24) * smooth((28 - dy) / 8) : 0
     let shoulder = stain + (0.7 - stain) * gap
     return Edge(
       depth: distance,
