@@ -1,0 +1,13 @@
+{
+  "title": "Emulsion",
+  "background": "config/install.tiff",
+  "icon-size": 112,
+  "window": {
+    "position": { "x": 200, "y": 160 },
+    "size": { "width": 640, "height": 374 }
+  },
+  "contents": [
+    { "x": 156, "y": 164, "type": "file", "path": ".build/universal/Emulsion.app" },
+    { "x": 484, "y": 164, "type": "link", "path": "/Applications" }
+  ]
+}

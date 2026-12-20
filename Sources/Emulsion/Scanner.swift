@@ -96,28 +96,39 @@ enum Scanner {
       options, to: url, dpi: dpi, mode: (preview, infrared), probe: probe ? mount : nil)
   }
 
-  private static func scannerBinary() throws -> String {
-    let manager = FileManager.default
-    let bundle = Bundle.main.bundleURL
-    let helper = bundle.appendingPathComponent("Contents/Helpers/scanimage")
-    if bundle.pathExtension == "app", manager.isExecutableFile(atPath: helper.path),
-      supportsNative(helper)
-    {
-      return helper.path
-    }
-    guard
-      let binary = ["/opt/homebrew/bin/scanimage", "/usr/local/bin/scanimage"]
-        .first(where: {
-          manager.isExecutableFile(atPath: $0) && supportsNative(URL(fileURLWithPath: $0))
-        })
-    else {
-      throw Failure(
-        tr(
-          "Cần scanimage bản \(nativeArchitecture). Mở Terminal native và chạy brew install sane-backends.",
-          "Install \(nativeArchitecture) scanimage. In a native Terminal, run brew install sane-backends."
-        ))
+  static let bundledScanner: URL? = {
+    let bundle = Bundle.main
+    let helper = bundle.bundleURL.appendingPathComponent("Contents/Helpers/scanimage")
+    let packaged = bundle.object(forInfoDictionaryKey: "EmulsionBundledScanner") as? Bool == true
+    return packaged || FileManager.default.fileExists(atPath: helper.path) ? helper : nil
+  }()
+
+  static func scannerBinary(
+    bundled: URL? = bundledScanner,
+    external: [String] = ["/opt/homebrew/bin/scanimage", "/usr/local/bin/scanimage"]
+  ) throws -> String {
+    func usable(_ file: URL) -> Bool {
+      FileManager.default.isExecutableFile(atPath: file.path) && supportsNative(file)
     }
 
+    if let bundled {
+      guard usable(bundled) else {
+        throw Failure(
+          tr(
+            "Thiếu hoặc lỗi bộ quét tích hợp. Tải lại Emulsion.dmg và thay Emulsion trong Applications.",
+            "Scanner helper unavailable. Download Emulsion.dmg again and replace Emulsion in Applications."
+          ))
+      }
+      return bundled.path
+    }
+
+    guard let binary = external.first(where: { usable(URL(fileURLWithPath: $0)) }) else {
+      throw Failure(
+        tr(
+          "Để quét qua USB, hãy cài Emulsion từ Emulsion.dmg. Bạn vẫn có thể mở ảnh từ máy.",
+          "For USB scanning, install Emulsion from Emulsion.dmg. You can still open image files."
+        ))
+    }
     return binary
   }
 

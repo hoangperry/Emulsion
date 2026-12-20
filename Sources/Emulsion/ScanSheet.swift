@@ -147,8 +147,10 @@ struct ScanSheet: View {
       }
       HStack {
         Text(
-          tr("Emulsion và scanimage · ", "Emulsion and scanimage · ") + Scanner.nativeArchitecture
-            + " native")
+          (Scanner.bundledScanner == nil
+            ? tr("Trình quét ngoài · ", "External scanner helper · ")
+            : tr("Trình quét tích hợp · ", "Built-in scanner helper · "))
+            + Scanner.nativeArchitecture)
         Spacer()
         if studio.error == nil && !studio.elapsed.isEmpty {
           Text(tr("Lượt gần nhất · ", "Last scan · ") + studio.elapsed)

@@ -2,7 +2,7 @@
 
 Scan 35 mm film on a Mac with the **Epson Perfection V700 Photo (GT-X900)**. Emulsion straightens each strip, finds the frames and turns color negatives into positives. You can proof a whole bed, fine-tune one photograph or export numbered 16-bit TIFFs and JPEGs. Combine several strips into one contact sheet.
 
-**[Download v0.8.4](https://github.com/hoangperry/Emulsion/releases/tag/v0.8.4)** for macOS 14 or later · **[Apple silicon](https://github.com/hoangperry/Emulsion/releases/download/v0.8.4/Emulsion-0.8.4-arm64.zip)** · [Intel](https://github.com/hoangperry/Emulsion/releases/download/v0.8.4/Emulsion-0.8.4-x86_64.zip) · [Universal](https://github.com/hoangperry/Emulsion/releases/download/v0.8.4/Emulsion-0.8.4-universal.zip)
+**[Download Emulsion for Mac](https://github.com/hoangperry/Emulsion/releases/latest/download/Emulsion.dmg)** · One installer for Apple silicon and Intel · macOS 14 or later
 
 [Quick start](#quick-start) · [Scanning](#scan-a-strip) · [Color](#automatic-and-manual-color) · [Export](#save-and-export) · [Borders](#film-edges-and-white-frames) · [Contact sheets](#contact-sheets) · [Infrared](#multi-pass-and-infrared) · [V700 tests](#v700-tests) · [SP-3000 comparison](#frontier-sp-3000-comparison) · [Build](#build-from-source)
 
@@ -10,9 +10,20 @@ Scan 35 mm film on a Mac with the **Epson Perfection V700 Photo (GT-X900)**. Emu
 
 ## Quick start
 
-Unzip the app and move it to Applications. Choose **Apple silicon** on M-series Macs or **Intel** on Intel Macs. Universal contains both. Emulsion runs natively. Rosetta is disabled. All three downloads include the USB scanner helper.
+1. Open **[Emulsion.dmg](https://github.com/hoangperry/Emulsion/releases/latest/download/Emulsion.dmg)** and drag **Emulsion** to **Applications**.
+2. Eject the disk image. Open **Emulsion** from **Applications**.
+3. Connect the V700 by USB and choose **Scan Film**, or press **⌘O** to open an image. The globe switches between *System Default*, *English* and *Tiếng Việt*.
 
-The builds are ad-hoc signed and have no Apple notarization. Check the [SHA-256 checksums](https://github.com/hoangperry/Emulsion/releases/download/v0.8.4/SHA256SUMS.txt) and see [Apple’s first-launch guidance](https://support.apple.com/en-us/102445) if macOS blocks the app. The globe in the toolbar switches between *System Default*, *English* and *Tiếng Việt*.
+The app includes the scanner software and USB library. You do not need Epson Scan, Homebrew, Xcode, Rosetta or Terminal. The app and its scanner helper run natively on your Mac.
+
+**First launch.** This release is ad-hoc signed and has no Apple notarization. If macOS cannot verify the developer, check that the download came from [our GitHub releases](https://github.com/hoangperry/Emulsion/releases). Only if you trust it, follow [Apple’s instructions](https://support.apple.com/en-us/102445) to open **System Settings → Privacy & Security → Open Anyway** after the first attempt. If macOS reports malware or damage, stop and check the download.
+
+<details>
+<summary>Alternative downloads and checksums for 0.8.5</summary>
+
+The same app is available as a ZIP for [Apple silicon](https://github.com/hoangperry/Emulsion/releases/download/v0.8.5/Emulsion-0.8.5-arm64.zip), [Intel](https://github.com/hoangperry/Emulsion/releases/download/v0.8.5/Emulsion-0.8.5-x86_64.zip) or [both](https://github.com/hoangperry/Emulsion/releases/download/v0.8.5/Emulsion-0.8.5-universal.zip). Unzip and move Emulsion to Applications. [SHA-256 checksums](https://github.com/hoangperry/Emulsion/releases/download/v0.8.5/SHA256SUMS.txt) cover the [0.8.5 disk image](https://github.com/hoangperry/Emulsion/releases/download/v0.8.5/Emulsion.dmg) and all ZIPs.
+
+</details>
 
 | What you have | Where to start |
 | --- | --- |
@@ -452,9 +463,9 @@ For Intel use `make intel` and `.build/intel/Emulsion.app`. For both architectur
 
 ### USB scanner helper
 
-Emulsion runs `scanimage` with the `epson2` backend as a separate native process. Release ZIPs include it. A source build without a bundled helper looks for a native Homebrew installation (`brew install sane-backends`). Infrared support varies by build.
+Emulsion runs `scanimage` with the `epson2` backend as a separate native process. The DMG and all app ZIPs include it. A source build without a bundled helper looks for a native Homebrew installation (`brew install sane-backends`). Infrared support varies by build.
 
-Extract the [matching scanner source archive](https://github.com/hoangperry/Emulsion/releases/download/v0.8.4/Emulsion-0.8.4-scanner-source.zip). It includes SANE Backends 1.4.0, libusb 1.0.30, their licenses and the [build script](config/build-scanner.sh). From the Emulsion repository, point the first argument at the directory containing both upstream archives.
+Extract the [matching scanner source archive](https://github.com/hoangperry/Emulsion/releases/download/v0.8.5/Emulsion-0.8.5-scanner-source.zip). It includes SANE Backends 1.4.0, libusb 1.0.30, their licenses and the [build script](config/build-scanner.sh). From the Emulsion repository, point the first argument at the directory containing both upstream archives.
 
 ```sh
 bash config/build-scanner.sh "/absolute/path/to/scanner-source" "$PWD/.build/scanner"
@@ -462,6 +473,18 @@ make arm64 SCANNER_DIR=.build/scanner
 ```
 
 Substitute `intel` or `universal` for `arm64` as needed. The script checks both archives, enables the infrared mode in `epson2` and builds both architectures offline. The helper stores the IR channel as a grayscale image. Emulsion requests 16 bits per sample.
+
+### Package a universal disk image
+
+Only maintainers building a DMG need [dmgbuild](https://pypi.org/project/dmgbuild/1.6.7/). After building the helper above, run these commands in the repository.
+
+```sh
+python3 -m venv .build/dmg-tools
+.build/dmg-tools/bin/python -m pip install dmgbuild==1.6.7
+make dmg SCANNER_DIR=.build/scanner DMGBUILD=.build/dmg-tools/bin/dmgbuild
+```
+
+The [packaging script](config/package-dmg.sh) checks the bundle, verifies and mounts the image read-only, then checks the installed layout, signatures, native slices, system library paths and helper startup before writing `.build/Emulsion.dmg`.
 
 ### Verification
 

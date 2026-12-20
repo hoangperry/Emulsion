@@ -5,12 +5,16 @@ SOURCES := $(wildcard Sources/Emulsion/*.swift)
 SLICES := $(BUILD)/Emulsion-arm64 $(BUILD)/Emulsion-x86_64
 SDK := $(shell xcrun --sdk macosx --show-sdk-path)
 SCANNER_DIR ?=
+DMGBUILD ?= dmgbuild
 NOTICES := Scanner.txt SANE-GPL-2.0.txt libusb-LGPL-2.1.txt
 
 # A source-only build can still use a native Homebrew scanimage.
 define install_scanner
+	@mkdir -p "$(1)/Contents/Resources"
+	@cp config/Emulsion.icns "$(1)/Contents/Resources/"
 	@if test -n "$(SCANNER_DIR)"; then \
 		set -e; \
+		plutil -insert EmulsionBundledScanner -bool true "$(1)/Contents/Info.plist"; \
 		mkdir -p "$(1)/Contents/Helpers" "$(1)/Contents/Resources/Licenses"; \
 		if test "$(words $(2))" = 1; then \
 			cp "$(SCANNER_DIR)/scanimage-$(2)" "$(1)/Contents/Helpers/scanimage"; \
@@ -25,7 +29,7 @@ define install_scanner
 	fi
 endef
 
-.PHONY: universal arm64 intel lint test
+.PHONY: universal arm64 intel lint test dmg
 .DELETE_ON_ERROR:
 .DEFAULT_GOAL := universal
 
@@ -35,6 +39,9 @@ lint:
 
 test:
 	swift test -c release --enable-code-coverage
+
+dmg:
+	bash config/package-dmg.sh "$(DMGBUILD)" "$(SCANNER_DIR)" "$(MAKE)"
 
 arm64: $(BUILD)/Emulsion-arm64
 intel: $(BUILD)/Emulsion-x86_64

@@ -22,6 +22,10 @@
 /config/*
 !/config/swiftlint.yml
 !/config/build-scanner.sh
+!/config/Emulsion.icns
+!/config/install.tiff
+!/config/dmg.json
+!/config/package-dmg.sh
 !/examples/
 /examples/*
 !/examples/Frontier.adoc

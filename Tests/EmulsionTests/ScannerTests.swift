@@ -23,6 +23,25 @@ import Testing
   }
 }
 
+@Test func packagedScannerUsesOnlyTheBuiltInHelper() throws {
+  let native = URL(fileURLWithPath: "/usr/bin/true")
+  let external = ["/usr/bin/arch"]
+  #expect(try Scanner.scannerBinary(bundled: native, external: external) == native.path)
+  #expect(try Scanner.scannerBinary(bundled: nil, external: external) == external[0])
+  #expect(throws: Scanner.Failure.self) {
+    try Scanner.scannerBinary(bundled: nil, external: [])
+  }
+  for invalid in [URL(fileURLWithPath: #filePath), native.appendingPathComponent("missing")] {
+    do {
+      _ = try Scanner.scannerBinary(bundled: invalid, external: external)
+      Issue.record("A packaged build must never fall back to an external scanner")
+    } catch let error as Emulsion.Scanner.Failure {
+      #expect(error.message.contains("Emulsion.dmg"))
+      #expect(!error.message.contains("brew"))
+    }
+  }
+}
+
 @Test(arguments: [75, 150, 1200, 2400, 3200])
 func scannerFullArea(dpi: Int) throws {
   let args = try Scanner.arguments(dpi: dpi, rect: nil)
