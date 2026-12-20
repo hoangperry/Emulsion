@@ -74,11 +74,56 @@ struct WhiteFrameTests {
     #expect((9...11).contains(width(0.9, fromRight: true)))
   }
 
+  @Test(arguments: [1, 2])
+  func lowerRightDyeStaysAttachedToTheOpening(divisor: Int) throws {
+    let width = 3500 / divisor
+    let height = 2360 / divisor
+    let input = Raster(
+      width: width, height: height, pixels: Array(repeating: 4000, count: width * height * 3))
+    let output = try WhiteFrame.render(input)
+    // Walking inward from the paper, a visible stain must not turn back
+    // into bare paper before reaching the film.
+    var tintedColumns = 0
+    for dx in (24 / divisor)...(66 / divisor) {
+      var sawDye = false
+      for dy in 0...(35 / divisor) {
+        let index = ((output.height - 1 - dy) * output.width + output.width - 1 - dx) * 3
+        let green = output.pixels[index + 1] / 257
+        if sawDye { #expect(green <= 240) }
+        if green < 211 { sawDye = true }
+        if dx * divisor <= 36, dy == 13 / divisor, green < 230 { tintedColumns += 1 }
+      }
+      #expect(sawDye)
+    }
+    #expect(tintedColumns >= 6 / divisor)
+  }
+
+  @Test func rightEdgeWidthDriftsAcrossSectionsWithoutPixelChatter() throws {
+    let input = Raster(
+      width: 1750, height: 1180, pixels: Array(repeating: 4000, count: 1750 * 1180 * 3))
+    let output = try WhiteFrame.render(input)
+    // Measure away from the recess and corner. Section averages separate
+    // broad movement of the edge from individual grains.
+    let widths = (920..<1160).map { y in
+      (0..<15).first { dx in
+        let x = output.width - 1 - dx
+        return output.pixels[(y * output.width + x) * 3 + 1] < 32_000
+      } ?? 15
+    }
+    let sections = stride(from: 0, to: widths.count, by: 20).map { start in
+      Double(widths[start..<(start + 20)].reduce(0, +)) / 20
+    }.sorted()
+    let span = try #require(sections.last) - #require(sections.first)
+    #expect(span >= 1.0)
+    let jumps = zip(widths, widths.dropFirst()).map { abs($0 - $1) }
+    #expect(jumps.reduce(0, +) < widths.count / 3)
+  }
+
   @Test func lowerRightRimBreakFollowsTheGateInPortrait() throws {
     let pixels = [UInt16](repeating: 4000, count: 1750 * 1180 * 3)
     let wide = try WhiteFrame.render(Raster(width: 1750, height: 1180, pixels: pixels))
     let tall = try WhiteFrame.render(Raster(width: 1180, height: 1750, pixels: pixels))
-    // A pale break separates the short amber mark from the long bottom edge.
+    // The rim narrows before the amber shoulder at the right corner.
     func green(_ offsets: ClosedRange<Int>) -> Int {
       let samples = offsets.flatMap { dx in
         (5...6).map { dy in

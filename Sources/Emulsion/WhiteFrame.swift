@@ -36,7 +36,8 @@ enum WhiteFrame {
       let columns = hasPicture ? 2 * pad : size.width
       for column in 0..<columns {
         let x = hasPicture && column >= pad ? column + image.width : column
-        let color = pad == 1 ? paper : margin(image, x: x, y: y, pad: pad, scale: scale)
+        let outermost = x == 0 || y == 0 || x == size.width - 1 || y == size.height - 1
+        let color = outermost ? paper : margin(image, x: x, y: y, pad: pad, scale: scale)
         let i = (y * size.width + x) * 3
         for c in 0..<3 { output[i + c] = UInt16(clamping: Int(color[c] * 257 + 0.5)) }
       }
@@ -80,7 +81,12 @@ enum WhiteFrame {
       contour = lip + (center - lip) * recess + 0.4 * wander + 0.35 * roughness
       shoulder = 2.5 + 2.7 * recess + wander * 0.7
     }
-    let depth = min(29.4, max(4.4, contour))
+    // Vary the position and width of the rim independently over long
+    // stretches of film. Ease the displacement out at corners and recesses.
+    let room = smooth(min(t, 1 - t) * Double(length) / (110 * scale))
+    let drift = correlated(sample / 166, side + 61) * 2.1 + correlated(sample / 64, side + 67)
+    let depth = min(29.4, max(4.4, contour + drift * room * smooth((contour - 6) / 9)))
+    let width = shoulder * (1 + 0.37 * room * correlated(sample / 104, side + 73))
     let tone = correlated(sample / 90, side + 25) * 0.65 + correlated(sample / 12, side + 30) * 0.4
     let tint = RGB(30, 68, 100) + RGB(23, 39, 52) * tone
     let flecks = smooth(1.32 * correlated(sample / 22, side + 38))
@@ -88,7 +94,7 @@ enum WhiteFrame {
     // than the bottom. The side rails and their recesses stay much sharper.
     let diffusion = side < 2 ? (end ? 8.25 : 15.0) + 1.65 * wander : 1.6
     return Edge(
-      depth: depth, shoulder: min(depth - 1.5, shoulder), tint: tint, flecks: flecks,
+      depth: depth, shoulder: min(depth - 1.5, width), tint: tint, flecks: flecks * room,
       diffusion: diffusion)
   }
 
@@ -112,14 +118,7 @@ enum WhiteFrame {
       let strength = length * smooth((3.1 - abs(line)) * min(0.6, scale))
       return color + (RGB(255, 241, 206) - color) * (strength * 0.85 * (1 - scene.y / 255))
     }
-    let dx = (Double(width - u) - 0.5) / scale
-    let dy = (Double(height - v) - 0.5) / scale
-    guard dx < 52, dy < 24, gate.depth < 0 else { return color }
-    // The last bit of dye runs diagonally across the paper, away from the arc.
-    let drift = dy - 13.8 - (dx - 30) * 0.19
-    let mark = hypot((dx - 30) / 14, drift / 4.8)
-    let pigment = smooth(1.28 - mark) * (1 + noise(u, v) * 0.46)
-    return color - RGB(50, 101, 129) * pigment * sqrt(max(0, 1 - scene.y / 255))
+    return color
   }
 
   // Extend only the outer few samples. A full reflection doubles letters and
@@ -162,10 +161,12 @@ enum WhiteFrame {
     let distance = min(a, b, arc * min(radiusX, radiusY))
     let mix = smooth(0.5 + (a - b) / (right ? 36 : 22))
     let stain = vertical.shoulder + (horizontal.shoulder - vertical.shoulder) * mix
-    // The bottom rail ends just before the short amber mark at the right.
-    // Vary its outer edge while the underlying picture follows the same arc.
-    let gap = right && bottom ? smooth((66 - dx) / 24) * smooth((28 - dy) / 8) : 0
-    let shoulder = stain + (0.7 - stain) * gap
+    // Pinch the rim, then widen it along the lower right arc. The dye
+    // shares the opening's distance field so it stays attached to the film.
+    let corner = right && bottom ? smooth((66 - dx) / 26) * smooth((32 - dy) / 14) : 0
+    let taper = smooth((53 - dx) / 24) * smooth((dx - 17) / 11)
+    let reach = min(6.9, max(0, dy - 13.25 - (dx - 29) * 0.1 - distance))
+    let shoulder = stain + (2.7 + reach * taper - stain) * corner
     return Edge(
       depth: distance,
       shoulder: min(shoulder, min(dx, dy) - 1.2 - distance),
@@ -180,7 +181,7 @@ enum WhiteFrame {
     let (x, y) = position
     let footprint = max(1, 1 / scale)
     let d = gate.depth
-    let grain = noise(x, y)
+    let grain = noise(x, y) * (0.3 + 0.45 * smooth(gate.diffusion / 8))
     let shade = 1 - scene.y / 255
     let density = shade * smooth(shade / 0.62)
     let clear = paper + grain * 0.85
@@ -188,7 +189,9 @@ enum WhiteFrame {
     let rim = smooth(0.5 + (stainLimit + grain * 0.48) / (1.65 + footprint))
     let spread = max(1.6, gate.diffusion * (0.22 + 0.78 * density))
     let inner = smooth(0.5 + (d + grain * 0.7) / (spread + footprint))
-    let mottling = noise(x / 3, y / 3) * 0.12 + noise(x, y + 7) * 0.07
+    let mottling =
+      correlated(Double(x) / (4 * scale), 81) * 0.10
+      + correlated(Double(y) / (4 * scale), 82) * 0.08 + noise(x, y + 7) * 0.05
     let stain = gate.tint * ((1 + mottling) * density)
     let ridge = max(0, 1 - abs(stainLimit - 0.7) / (1 + footprint))
     let color = clear - stain * (1 + 0.45 * ridge) + grain * (12 * density)
@@ -204,20 +207,20 @@ enum WhiteFrame {
     let u = Double(x) / scale
     let v = Double(y) / scale
     let distance = gate.depth
-    // Fine interruptions along the emulsion edge fade below preview resolution.
-    let phase = cos(u * 2.12 + correlated(u / 27, 52) * 2 + noise(x, 57) * 0.34)
-    let fleck = smooth((phase - 0.18) * 1.42) * gate.flecks * min(1, scale)
+    // Interrupt the edge in short, uneven clusters that fade at the corners.
+    let cluster = correlated(u / 1.6, 52) + 0.32 * correlated(u / 4.1, 57)
+    let fleck = smooth((cluster - 0.12) * 1.55) * gate.flecks * min(1, scale)
     let fringe = max(0, 1 - abs(distance - 0.5) / 3.5)
     let cast = correlated(u / 9, 55) + 0.3 * correlated(v / 7, 56)
     let leak = RGB(22, -9, 8) * cast * fringe
-    let texture = noise(x, y + 17) * min(1, scale) * fringe
+    let texture = noise(x, y + 17) * min(1, scale) * fringe * (0.25 + 0.6 * gate.flecks)
     if bottom {
       // On the lower rail the light tips sit just inside the image boundary.
       let tip = max(0, 1 - abs(distance - 1.75) / 2)
-      return leak + RGB(repeating: 38 * texture) + RGB(112, 159, 151) * (tip * fleck)
+      return leak + RGB(repeating: 24 * texture) + RGB(77, 106, 99) * (tip * fleck)
     }
     let spot = max(0, 1 - abs(distance + gate.diffusion * 0.30) / 1.95)
-    return leak + RGB(repeating: 18 * texture - 185 * spot * fleck)
+    return leak + RGB(repeating: 18 * texture - 125 * spot * fleck)
   }
 
   private static func smooth(_ value: Double) -> Double {
