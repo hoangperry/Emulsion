@@ -132,12 +132,12 @@ struct Welcome: View {
     VStack(spacing: 0) {
       rail
       VStack(spacing: 15) {
-        Text(tr("Phòng tối số", "Digital Darkroom"))
+        Text(tr("Quét và mở phim", "Scan and open film"))
           .font(.system(size: 40, weight: .medium, design: .serif))
         Text(
           tr(
-            "Mở bản quét âm bản 48-bit hoặc quét trực tiếp một dải phim 35 mm.",
-            "Open a 48-bit negative scan or scan a strip of 35 mm film.")
+            "Mở âm bản hoặc quét phim 35 mm, 120, 4×5 và 8×10.",
+            "Open a negative or scan 35 mm, 120, 4×5 and 8×10 film.")
         )
         .foregroundStyle(.secondary)
         HStack(spacing: 12) {

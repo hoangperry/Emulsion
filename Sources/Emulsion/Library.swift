@@ -43,6 +43,7 @@ struct LibraryStrip: Codable, Equatable, Identifiable, Sendable {
   let allowEdgeReading: Bool
   let index: Int
   let useFilmNumbers: Bool
+  let format: FilmFormat?
   let count: Int
   private let recipe: Data
   private let fingerprint: RasterFingerprint?
@@ -59,9 +60,11 @@ struct LibraryStrip: Codable, Equatable, Identifiable, Sendable {
     allowEdgeReading = studio.allowEdgeReading
     index = studio.index
     useFilmNumbers = studio.useFilmNumbers
+    format = studio.installedFormat
     count = studio.frames.count
     recipe = try Recipe.encode(
-      strip.image, studio.frames, studio.edits, studio.included, filmLabel: studio.filmLabel)
+      strip.image, studio.frames, studio.edits, studio.included, filmLabel: studio.filmLabel,
+      format: format)
     fingerprint = try await RasterFingerprint.measure(strip)
     try Task.checkCancellation()
     _ = try validatedRecipe(for: strip.image)
@@ -95,7 +98,9 @@ struct LibraryStrip: Codable, Equatable, Identifiable, Sendable {
 
   private func validatedRecipe(for image: Raster) throws -> Recipe {
     let value = try Recipe.decode(recipe, for: image)
-    guard isValid, value.areas.count == count else { throw CocoaError(.fileReadCorruptFile) }
+    guard isValid, value.areas.count == count, value.format == format else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
     if useFilmNumbers {
       guard let label = value.filmLabel,
         value.areas.indices.allSatisfy({
@@ -137,6 +142,7 @@ struct LibraryRoll: Codable, Equatable, Identifiable, Sendable {
   var iso = ""
   var lab = ""
   var strips: [LibraryStrip] = []
+  var lockedBalance: RollBalance?
 
   var validDate: Bool {
     if date.isEmpty { return true }
@@ -153,6 +159,7 @@ struct LibraryRoll: Codable, Equatable, Identifiable, Sendable {
 
   var validFields: Bool {
     !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && validDate && validISO
+      && (lockedBalance?.isValid ?? true)
       && [name, stock, camera, lens, lab].allSatisfy {
         $0.count <= 80 && $0.rangeOfCharacter(from: .newlines.union(.controlCharacters)) == nil
       }

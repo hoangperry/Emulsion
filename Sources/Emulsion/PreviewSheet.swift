@@ -7,16 +7,22 @@ struct PreviewSheet: Sendable {
   private let dpi: Int
   private let mount: ScanMount
   private let fullBorder: Bool
+  private let format: FilmFormat
   let regions: [CGRect]
   let truncated: Set<Int>
 
   var title: String { tr("Bản xem trước", "Scanner preview") + " · \(dpi) dpi" }
-  var hasUnsplitArea: Bool { strips.contains { $0.frames.count == 1 } }
+  var hasUnsplitArea: Bool { !format.isSheet && strips.contains { $0.frames.count == 1 } }
+  var stripIndices: [Int] {
+    strips.indices.flatMap { Array(repeating: $0, count: strips[$0].frames.count) }
+  }
 
   init(
     _ image: Raster, dpi: Int, mount: ScanMount, areas: [CGRect], separateFrames: Bool = true,
-    fullBorder: Bool = false
+    fullBorder: Bool = false, format: FilmFormat = .standard
   ) throws {
+    guard format.supports(mount) else { throw CocoaError(.fileReadCorruptFile) }
+    let fullBorder = fullBorder && format.is35mm
     try Self.validate(image, dpi: dpi, mount: mount, areas: areas, fullBorder: fullBorder)
     let unit = 25.4 / Double(dpi)
     let bed = Self.previewBed(image, unit: unit, mount: mount)
@@ -29,7 +35,8 @@ struct PreviewSheet: Sendable {
       guard mount.contains(bounds) else { throw CocoaError(.fileReadCorruptFile) }
       let crop = bounds.applying(.init(scaleX: 1 / unit, y: 1 / unit)).integral
         .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
-      var strip = try Self.readStrip(image, crop: crop, split: separateFrames)
+      var strip = try Self.readStrip(
+        image, crop: crop, split: separateFrames, format: format, dpi: dpi)
       guard targets.count + strip.frames.count <= 64 else { throw CocoaError(.fileReadTooLarge) }
       let transform = Self.scannerTransform(crop, slope: strip.deskewSlope, unit: unit)
       if fullBorder {
@@ -49,16 +56,10 @@ struct PreviewSheet: Sendable {
           return Frame(rect: interior, partial: scan.truncated)
         }
         strip = Strip(image: image, frames: samples)
-      } else if strip.frames.count == 1 {
-        targets.append(bounds)
       } else {
-        for frame in strip.frames {
-          // Include the image edges trimmed by the detector and allow for preview quantization.
-          let target = frame.rect.applying(transform).insetBy(dx: -1.2, dy: -1.2).intersection(
-            bounds)
-          guard mount.contains(target) else { throw CocoaError(.fileReadCorruptFile) }
-          targets.append(target)
-        }
+        let areas = try Self.scanTargets(
+          strip.frames, bounds: bounds, transform: transform, mount: mount)
+        targets.append(contentsOf: areas)
       }
       strip.balance = try FilmBalance.measure(strip)
       scans.append(strip)
@@ -66,9 +67,22 @@ struct PreviewSheet: Sendable {
     self.mount = mount
     self.dpi = dpi
     self.fullBorder = fullBorder
+    self.format = format
     strips = scans
     regions = targets
     truncated = clipped
+  }
+
+  private static func scanTargets(
+    _ frames: [Frame], bounds: CGRect, transform: CGAffineTransform, mount: ScanMount
+  ) throws -> [CGRect] {
+    if frames.count == 1 { return [bounds] }
+    return try frames.map { frame in
+      // Include the image edges trimmed by the detector and allow for preview quantization.
+      let target = frame.rect.applying(transform).insetBy(dx: -1.2, dy: -1.2).intersection(bounds)
+      guard mount.contains(target) else { throw CocoaError(.fileReadCorruptFile) }
+      return target
+    }
   }
 
   private static func previewBed(_ image: Raster, unit: Double, mount: ScanMount) -> CGRect {
@@ -100,7 +114,9 @@ struct PreviewSheet: Sendable {
       dx: (box.width - rect.width * scale) / 2, dy: (box.height - rect.height * scale) / 2)
   }
 
-  private static func readStrip(_ image: Raster, crop: CGRect, split: Bool) throws -> Strip {
+  private static func readStrip(
+    _ image: Raster, crop: CGRect, split: Bool, format: FilmFormat, dpi: Int
+  ) throws -> Strip {
     let width = Int(crop.width)
     let height = Int(crop.height)
     var rgb = [UInt16]()
@@ -110,8 +126,9 @@ struct PreviewSheet: Sendable {
       let start = 3 * (y * image.width + Int(crop.minX))
       rgb.append(contentsOf: image.pixels[start..<(start + 3 * width)])
     }
-    let cropped = Raster(width: width, height: height, pixels: rgb, dpi: image.dpi)
-    if split { return StripDetector.detect(cropped) }
+    let resolution = ScanResolution(x: Double(dpi), y: Double(dpi))
+    let cropped = Raster(width: width, height: height, pixels: rgb, dpi: resolution)
+    if split { return StripDetector.detect(cropped, format: format) }
     return Strip(image: cropped, frames: [Frame(rect: CGRect(origin: .zero, size: crop.size))])
   }
 

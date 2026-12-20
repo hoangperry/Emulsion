@@ -6,6 +6,7 @@ struct QualityPanel: View {
   @State private var reports = [Int: QualitySummary]()
   @State private var errors = [Int: String]()
   @State private var result: QualityCheck?
+  @State private var passAdvice: ScannerPassAdvice?
   @State private var rendered: Snapshot?
   @State private var layer = QualityLayer.dust
 
@@ -122,6 +123,12 @@ struct QualityPanel: View {
           Text(tr("Khung \(studio.index + 1)", "Frame \(studio.index + 1)"))
             .font(.headline).foregroundStyle(amber)
           if rendered == studio.snapshot, let report = result?.summary {
+            if let passAdvice {
+              ScannerPassReadout(
+                advice: passAdvice,
+                mount: studio.installedFormat.supports(studio.mount) ? studio.mount : .glass)
+              Divider()
+            }
             QualityReadout(report: report)
           }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 8)
@@ -152,6 +159,9 @@ struct QualityPanel: View {
       studio.frames.count == studio.edits.count
     else { return }
     if rendered?.index != request.index { result = nil }
+    let scan =
+      !studio.cameraNegative
+      && ["tif", "tiff"].contains(studio.source?.pathExtension.lowercased() ?? "")
     reports[request.index] = nil
     errors[request.index] = nil
     let pending = studio.frames.indices.filter {
@@ -163,13 +173,19 @@ struct QualityPanel: View {
       let edit = studio.edits[i]
       do {
         if i == request.index { try await Task.sleep(for: .milliseconds(65)) }
-        let checked = try await Emulsion.background {
-          try QualityCheck.inspect(strip, frame: frame, edit: edit, preview: i == request.index)
+        let (checked, advice) = try await Emulsion.background {
+          let checked = try QualityCheck.inspect(
+            strip, frame: frame, edit: edit, preview: i == request.index)
+          let advice =
+            scan && i == request.index
+            ? try ScannerPassAdvice.measure(strip, frame: frame, edit: edit, quality: checked) : nil
+          return (checked, advice)
         }
         guard !Task.isCancelled, request == studio.snapshot else { return }
         reports[i] = checked.summary
         if i == request.index {
           result = checked
+          passAdvice = advice
           rendered = request
         }
       } catch is CancellationError {

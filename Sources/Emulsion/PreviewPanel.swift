@@ -6,6 +6,7 @@ struct PreviewPanel: View {
   @Environment(\.dismiss) private var dismiss
   @State private var detected: Bool
   @State private var separateFrames = true
+  @State private var smartBatch = true
   @State private var negative = false
   @State private var exposure = 0.0
   @State private var turns = 0
@@ -19,12 +20,15 @@ struct PreviewPanel: View {
     self.studio = studio
     _detected = State(
       initialValue: !studio.candidates.isEmpty
-        && (studio.region.isEmpty || studio.candidates.first == studio.region))
+        && (!studio.pinnedAreas.isEmpty || studio.region.isEmpty
+          || studio.candidates.first == studio.region)
+    )
   }
 
   private struct Source: Equatable {
     let board: ObjectIdentifier?
     let mount: ScanMount
+    let format: FilmFormat
     let dpi: Int
     let areas: [CGRect]
     let separate: Bool
@@ -49,10 +53,12 @@ struct PreviewPanel: View {
   private var request: Request {
     let manual = studio.mount.contains(studio.region) ? [studio.region] : []
     let source = Source(
-      board: studio.board.map { ObjectIdentifier($0) }, mount: studio.mount, dpi: studio.boardDPI,
-      areas: detected ? studio.candidates : manual, separate: separateFrames)
+      board: studio.board.map { ObjectIdentifier($0) }, mount: studio.mount,
+      format: studio.filmFormat, dpi: studio.boardDPI,
+      areas: detected ? studio.candidates : manual,
+      separate: separateFrames && !studio.filmFormat.isSheet)
     return Request(
-      source: source, fullBorder: studio.scanFullBorder, negative: negative,
+      source: source, fullBorder: studio.scanFullBorder && source.format.is35mm, negative: negative,
       exposure: negative ? 0 : exposure, turns: turns)
   }
 
@@ -132,13 +138,18 @@ struct PreviewPanel: View {
     VStack(alignment: .leading, spacing: 12) {
       Text(tr("Vùng phim", "Film area")).font(.headline)
       Picker(tr("Vùng phim", "Film area"), selection: $detected) {
-        Text(tr("Tự nhận", "Detected") + " (\(studio.candidates.count))")
-          .tag(true).disabled(studio.candidates.isEmpty)
+        Text(
+          (studio.pinnedAreas.isEmpty ? tr("Tự nhận", "Detected") : tr("Đã ghim", "Pinned"))
+            + " (\(studio.candidates.count))"
+        )
+        .tag(true).disabled(studio.candidates.isEmpty)
         Text(tr("Vùng đang chọn", "Current area"))
           .tag(false).disabled(!studio.mount.contains(studio.region))
       }.labelsHidden()
-      Toggle(tr("Tách từng khung", "Separate frames"), isOn: $separateFrames)
-      FullBorderToggle(studio: studio)
+      if !studio.filmFormat.isSheet {
+        Toggle(tr("Hiện từng khung", "Show individual frames"), isOn: $separateFrames)
+      }
+      if studio.filmFormat.is35mm { FullBorderToggle(studio: studio) }
       Divider()
       HStack {
         Text(tr("Bản xem trước", "Preview")).font(.headline)
@@ -185,7 +196,10 @@ struct PreviewPanel: View {
   }
 
   private var actions: some View {
-    let areas = proof?.preview.scanAreas(for: selected, dpi: studio.dpi) ?? []
+    let batch = SmartBatch(
+      regions: proof?.preview.regions ?? [], stripIndices: proof?.preview.stripIndices ?? [],
+      selection: selected, dpi: studio.dpi, mount: studio.mount, format: studio.filmFormat)
+    let areas = smartBatch ? batch.grouped.areas : batch.separate.areas
     return VStack(alignment: .leading, spacing: 10) {
       HStack {
         Text(tr("Quét TIFF", "Scan TIFF")).font(.headline)
@@ -193,27 +207,7 @@ struct PreviewPanel: View {
         Text(String(studio.dpi) + " dpi · RGB 48-bit").font(.caption.monospacedDigit())
           .foregroundStyle(.secondary)
       }
-      if !selected.isEmpty && areas.isEmpty {
-        Text(tr("Thu nhỏ vùng hoặc giảm dpi.", "Reduce the area or resolution."))
-          .font(.callout).foregroundStyle(amber)
-      } else if ready, let proof, !selected.isDisjoint(with: proof.preview.truncated) {
-        Text(FullBorderScan.clippedHint).font(.callout).foregroundStyle(amber)
-      } else {
-        Text(
-          tr(
-            "Bấm vào ảnh để chọn quét lại. Giữ nguyên vị trí phim.",
-            "Click photos to rescan them. Keep the film in place.")
-        )
-        .font(.callout).foregroundStyle(.secondary)
-      }
-      if ready, separateFrames, proof?.preview.hasUnsplitArea == true {
-        Text(
-          tr(
-            "Vùng không tách được sẽ được quét nguyên vùng.",
-            "Areas with no frame separation will be scanned in full.")
-        )
-        .font(.callout).foregroundStyle(amber)
-      }
+      batchOptions(batch)
       HStack {
         Button(tr("Chọn hết", "Select All")) {
           selected = Set(proof?.preview.regions.indices ?? 0..<0)
@@ -239,6 +233,60 @@ struct PreviewPanel: View {
 }
 
 extension PreviewPanel {
+  @ViewBuilder private func batchOptions(_ batch: SmartBatch) -> some View {
+    if selected.isEmpty || !ready {
+      Text(
+        tr(
+          "Bấm vào ảnh để chọn quét lại. Giữ nguyên vị trí phim.",
+          "Click photos to rescan them. Keep the film in place.")
+      ).font(.callout).foregroundStyle(.secondary)
+    } else if batch.separate.areas.isEmpty {
+      Text(tr("Vùng đã chọn vượt giới hạn quét.", "The selection exceeds the scan limit."))
+        .font(.callout).foregroundStyle(amber)
+      HStack {
+        if !separateFrames && !studio.filmFormat.isSheet {
+          Button(tr("Tách khung", "Detect Frames")) { separateFrames = true }
+        }
+        if let dpi = batch.suggestedDPI {
+          Button(tr("Dùng \(dpi) dpi", "Use \(dpi) dpi")) { studio.dpi = dpi }
+        }
+      }
+    } else if batch.grouped.areas.count < batch.separate.areas.count {
+      Picker(tr("Cách quét", "Scan Mode"), selection: $smartBatch) {
+        Text(tr("Gộp khung", "Smart Batch") + " · " + estimate(batch.grouped)).tag(true)
+        Text(tr("Quét riêng", "Separate") + " · " + estimate(batch.separate)).tag(false)
+      }.pickerStyle(.radioGroup).labelsHidden().font(.callout.monospacedDigit())
+      Text(
+        smartBatch
+          ? tr(
+            "Mỗi nhóm khung liền nhau lưu thành một TIFF.", "One TIFF per group of adjacent frames."
+          )
+          : tr("Mỗi vùng đã chọn lưu thành một TIFF.", "One TIFF per selected area.")
+      ).font(.callout).foregroundStyle(.secondary)
+    } else {
+      Text(estimate(batch.separate) + " · \(batch.separate.areas.count) TIFF")
+        .font(.callout.monospacedDigit())
+    }
+    if ready, let proof, !selected.isDisjoint(with: proof.preview.truncated) {
+      Text(FullBorderScan.clippedHint).font(.callout).foregroundStyle(amber)
+    }
+    if ready, request.source.separate, proof?.preview.hasUnsplitArea == true {
+      Text(
+        tr(
+          "Vùng không tách được sẽ được quét nguyên vùng.",
+          "Areas with no frame separation will be scanned in full.")
+      ).font(.callout).foregroundStyle(amber)
+    }
+  }
+
+  private func estimate(_ plan: SmartBatch.Plan) -> String {
+    let count = plan.areas.count
+    let passes = tr("\(count) lượt", count == 1 ? "1 pass" : "\(count) passes")
+    return passes + String(format: " · ≈ %.0f MB", plan.megabytes)
+  }
+}
+
+extension PreviewPanel {
   private func refresh(_ current: Request) async {
     failure = nil
     saved = nil
@@ -256,7 +304,7 @@ extension PreviewPanel {
           try cached
           ?? PreviewSheet(
             raster, dpi: source.dpi, mount: source.mount, areas: source.areas,
-            separateFrames: source.separate, fullBorder: current.fullBorder)
+            separateFrames: source.separate, fullBorder: current.fullBorder, format: source.format)
         let sheet = try preview.contactSheet(
           negative: current.negative, exposure: current.exposure, turns: current.turns)
         return Page(

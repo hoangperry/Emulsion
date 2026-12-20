@@ -1,15 +1,17 @@
 import Foundation
 
-/// A session proof keeps rendered thumbnails, never the original scanner rasters.
+/// A proof roll keeps rendered thumbnails, never the original scanner rasters.
 struct ProofRoll: Sendable {
   struct Entry: Identifiable, Sendable {
-    let id = UUID()
+    let id: UUID
+    let title: String
+    let label: FilmLabel
     let name: String
     let numbers: [Int]
     let proof: ContactSheet
   }
 
-  let revision = UUID()
+  let revision: UUID
   let entries: [Entry]
   let label: FilmLabel
   var count: Int { entries.reduce(0) { $0 + $1.numbers.count } }
@@ -19,12 +21,15 @@ struct ProofRoll: Sendable {
     self.init(entries: [], label: FilmLabel())
   }
 
-  private init(entries: [Entry], label: FilmLabel) {
+  init(entries: [Entry], label: FilmLabel, revision: UUID = UUID()) {
+    self.revision = revision
     self.entries = entries
     self.label = label
   }
 
-  func adding(_ proof: ContactSheet, label incoming: FilmLabel, name: String) throws -> Self {
+  func adding(_ proof: ContactSheet, label incoming: FilmLabel, name: String, title: String = "")
+    throws -> Self
+  {
     guard proof.fullRoll, incoming.isValid else { throw CocoaError(.fileReadCorruptFile) }
     let numbers = try proof.filmNumbers(incoming)
     let stock = incoming.stock.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -49,7 +54,8 @@ struct ProofRoll: Sendable {
       stock: label.stock.isEmpty ? stock : label.stock, first: descending ? 40 : 1,
       descending: descending, firstA: incoming.firstA, format: incoming.format,
       dxCode: label.dxCode ?? incoming.dxCode)
-    let entry = Entry(name: name, numbers: numbers, proof: proof)
+    let entry = Entry(
+      id: UUID(), title: title, label: incoming, name: name, numbers: numbers, proof: proof)
     return Self(entries: entries + [entry], label: anchor)
   }
 

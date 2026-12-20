@@ -66,14 +66,18 @@ struct Recipe: Codable {
   let edits: [Adjust]
   let included: [Bool]
   let filmLabel: FilmLabel?
+  var format: FilmFormat?
   var frames: [Frame] { zip(areas, partial).map { Frame(rect: $0, partial: $1) } }
 
-  private func validate(_ image: Raster) throws {
+  fileprivate func validate(_ image: Raster) throws {
     let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
     guard version == 1, width == image.width, height == image.height,
       (1...64).contains(areas.count), areas.count == partial.count,
       areas.count == edits.count, edits.count == included.count,
       edits.allSatisfy(\.isValid), filmLabel?.isValid != false,
+      edits.compactMap(\.rollBalance).allSatisfy({
+        $0.accepts(filmLabel ?? FilmLabel()) && (format == nil || format == $0.format)
+      }),
       areas.allSatisfy({
         $0.size.width >= 1 && $0.size.height >= 1 && bounds.contains($0)
       })
@@ -86,19 +90,41 @@ struct Recipe: Codable {
   }
   static func encode(
     _ image: Raster, _ frames: [Frame], _ edits: [Adjust], _ included: [Bool],
-    filmLabel: FilmLabel? = nil
+    filmLabel: FilmLabel? = nil, format: FilmFormat? = nil
   )
     throws -> Data
   {
     let value = Recipe(
       version: 1, width: image.width, height: image.height, areas: frames.map(\.rect),
-      partial: frames.map(\.partial), edits: edits, included: included, filmLabel: filmLabel)
+      partial: frames.map(\.partial), edits: edits, included: included, filmLabel: filmLabel,
+      format: format)
     try value.validate(image)
     return try JSONEncoder().encode(value)
   }
-  static func decode(_ data: Data, for image: Raster) throws -> Recipe {
+  static func read(_ file: URL) async throws -> Recipe {
+    try await background {
+      guard file.isFileURL, file.pathExtension.lowercased() == "json",
+        try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+      else {
+        throw Scanner.Failure(
+          tr(
+            "Chọn tệp JSON chứa công thức của dải phim.",
+            "Choose the JSON recipe for this filmstrip."
+          ))
+      }
+      let handle = try FileHandle(forReadingFrom: file)
+      defer { try? handle.close() }
+      return try parse(try handle.read(upToCount: 256 * 1024 + 1) ?? Data())
+    }
+  }
+
+  private static func parse(_ data: Data) throws -> Recipe {
     guard data.count <= 256 * 1024 else { throw CocoaError(.fileReadTooLarge) }
-    let value = try JSONDecoder().decode(Recipe.self, from: data)
+    return try JSONDecoder().decode(Recipe.self, from: data)
+  }
+
+  static func decode(_ data: Data, for image: Raster) throws -> Recipe {
+    let value = try parse(data)
     try value.validate(image)
     return value
   }
@@ -174,7 +200,8 @@ extension Studio {
     panel.nameFieldStringValue = source.deletingPathExtension().lastPathComponent + ".json"
     guard panel.runModal() == .OK, let file = panel.url else { return }
     do {
-      let data = try Recipe.encode(strip.image, frames, edits, included, filmLabel: filmLabel)
+      let data = try Recipe.encode(
+        strip.image, frames, edits, included, filmLabel: filmLabel, format: installedFormat)
       try data.write(to: file, options: .atomic)
     } catch { self.error = error.localizedDescription }
   }
@@ -187,20 +214,19 @@ extension Studio {
   }
 
   func applyRecipe(_ file: URL) async throws {
-    guard let strip, file.isFileURL, file.pathExtension.lowercased() == "json",
-      try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
-    else {
+    try await applyRecipe(Recipe.read(file))
+  }
+
+  func applyRecipe(_ recipe: Recipe) async throws {
+    guard let strip else { throw CocoaError(.fileReadCorruptFile) }
+    try recipe.validate(strip.image)
+    if let format = recipe.format, format != installedFormat {
       throw Scanner.Failure(
-        tr(
-          "Chọn tệp JSON chứa công thức của dải phim.", "Choose the JSON recipe for this filmstrip."
-        ))
+        tr("Mở lại ảnh với khổ phim ", "Reopen the image with film format ") + format.title)
     }
-    let recipe = try await background {
-      let handle = try FileHandle(forReadingFrom: file)
-      defer { try? handle.close() }
-      return try Recipe.decode(
-        try handle.read(upToCount: 256 * 1024 + 1) ?? Data(), for: strip.image)
-    }
+    try RollBalance.validate(
+      recipe.edits, source: source, cameraNegative: cameraNegative, format: installedFormat,
+      label: filmLabel)
     let images = try await RenderPool.thumbnails(
       strip, frames: recipe.frames, edits: recipe.edits)
     try Task.checkCancellation()

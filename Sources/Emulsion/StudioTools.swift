@@ -11,17 +11,18 @@ extension Studio {
 
   func openWhenReady(
     _ url: URL, cameraNegative: Bool = false, allowEdgeReading: Bool = true,
-    fullBorder: Bool = false
+    fullBorder: Bool = false, format: FilmFormat? = nil
   ) {
     guard pendingImage == nil else { return }
     if canOpenImage && source == nil && strip == nil {
       load(
         url, cameraNegative: cameraNegative, allowEdgeReading: allowEdgeReading,
-        fullBorder: fullBorder)
+        fullBorder: fullBorder, format: format)
     } else {
       pendingCamera = cameraNegative
       pendingEdges = allowEdgeReading
       pendingFullBorder = fullBorder
+      pendingFormat = format ?? filmFormat
       pendingImage = url
     }
   }
@@ -42,7 +43,7 @@ struct ConfirmDeferredOpen: ViewModifier {
       Button(tr("Mở ảnh mới", "Open Image")) {
         studio.load(
           url, cameraNegative: studio.pendingCamera, allowEdgeReading: studio.pendingEdges,
-          fullBorder: studio.pendingFullBorder)
+          fullBorder: studio.pendingFullBorder, format: studio.pendingFormat)
       }
     } message: { url in
       let file = url.lastPathComponent
@@ -100,6 +101,10 @@ struct ToolMenu: View {
       Button(tr("Ảnh âm bản từ máy ảnh…", "Camera Negative…"), systemImage: "camera") {
         studio.openCamera()
       }
+      Button(tr("Mở lại cuộn ghép…", "Resume Proof Roll…"), systemImage: "film.stack") {
+        studio.resumeProof = true
+        studio.panel = .contact
+      }.disabled(studio.proofRoll.isEmpty && !studio.proofArchive.exists)
       Button(tr("Thư viện phim…", "Film Library…"), systemImage: "books.vertical") {
         studio.panel = .library
       }

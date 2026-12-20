@@ -80,6 +80,14 @@ struct ToolPanelTests {
     try await studio.usePreview(work.appending(path: "five-2400/preview.tif"), dpi: 150)
     #expect(studio.candidates.count == 1)
     try await snapshot(ScanSheet(studio: studio), "scan", folder)
+    let sheet = Studio()
+    sheet.mount = .holder
+    sheet.filmFormat = .fourFive
+    sheet.placeFrame(landscape: true)
+    try await snapshot(ScanSheet(studio: sheet), "sheet-4x5", folder)
+    sheet.filmFormat = .eightTen
+    try await snapshot(ScanSheet(studio: sheet), "sheet-8x10", folder)
+    try await snapshot(ScannerDiagnosticPanel(studio: sheet), "scanner-diagnostics", folder)
     try await snapshot(PreviewPanel(studio: studio), "preview-sheet", folder, delay: 1200)
     let merge = PassPanel(
       studio: studio, first: pair.appending(path: "glass-64.tif"),

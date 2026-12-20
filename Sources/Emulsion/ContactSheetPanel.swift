@@ -19,18 +19,21 @@ struct ContactSheetPanel: View {
   @State private var failure: String?
   @State private var saving = false
   @State private var saved: URL?
+  @State private var loading = true
+  @State private var archiveFailure: String?
+  @State private var damaged = false
+  @State private var rollOnly: Bool
 
   init(studio: Studio) {
     self.studio = studio
-    if let first = studio.proofRoll.entries.first?.proof {
-      _fullRoll = State(initialValue: true)
-      _negative = State(initialValue: first.negative)
-      _negativeEdges = State(initialValue: !first.negative || first.scannedEdges)
-      _positiveEdges = State(initialValue: !first.negative && first.scannedEdges)
-    }
+    let solo = studio.strip == nil || (studio.resumeProof && studio.installedFormat != .standard)
+    _rollOnly = State(initialValue: solo)
+    _style = State(
+      initialValue: solo || studio.installedFormat == .standard ? .filmstrip : .classic)
   }
   private var assembled: Bool {
     style == .filmstrip && fullRoll && showingRoll && !studio.proofRoll.isEmpty
+      && archiveFailure == nil
   }
 
   private struct Selection: Equatable {
@@ -84,15 +87,18 @@ struct ContactSheetPanel: View {
   }
 
   var body: some View {
-    let current = request
+    let current = loading || (rollOnly && !assembled) ? nil : request
     VStack(spacing: 0) {
       HStack(spacing: 16) {
         Label(tr("Bảng ảnh", "Contact Sheet"), systemImage: "film.stack")
           .font(.headline).fixedSize()
         Spacer()
-        Text(assembled ? studio.proofRoll.label.stock : studio.source?.lastPathComponent ?? "")
-          .font(.system(.caption, design: .monospaced))
-          .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+        Text(
+          assembled || rollOnly
+            ? studio.proofRoll.label.stock : studio.source?.lastPathComponent ?? ""
+        )
+        .font(.system(.caption, design: .monospaced))
+        .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
         Toggle(tr("Kính lúp 4×", "Loupe 4×"), systemImage: "magnifyingglass", isOn: $loupe)
           .toggleStyle(.button).keyboardShortcut("l").disabled(!ready)
         Button(tr("Đóng", "Close")) { dismiss() }.keyboardShortcut(.cancelAction)
@@ -103,10 +109,12 @@ struct ContactSheetPanel: View {
           .background(Color(red: 0.066, green: 0.068, blue: 0.073))
         Divider()
         VStack(spacing: 0) {
-          ScrollView { controls.padding(.horizontal, 20).padding(.vertical, 18) }
+          ScrollView { if !loading { controls.padding(.horizontal, 20).padding(.vertical, 18) } }
             .scrollBounceBehavior(.basedOnSize)
           Divider()
-          exportControls.padding(.horizontal, 20).padding(.vertical, 16)
+          if !loading && (!rollOnly || assembled) {
+            exportControls.padding(.horizontal, 20).padding(.vertical, 16)
+          }
         }.frame(width: 312)
       }
     }
@@ -117,7 +125,10 @@ struct ContactSheetPanel: View {
     .tint(.gray)
     .disabled(saving)
     .interactiveDismissDisabled(saving)
-    .task(id: current) { await refresh(current) }
+    .task { await restoreRoll() }
+    .task(id: current) {
+      if let current { await refresh(current) }
+    }
   }
   private var proof: some View {
     ZStack {
@@ -128,54 +139,48 @@ struct ContactSheetPanel: View {
         .padding(22)
         .accessibilityLabel(tr("Bản xem trước bảng ảnh", "Contact sheet preview"))
       }
-      if !ready, failure == nil, preview?.0.selection != request.selection {
+      if !loading && rollOnly && !assembled {
+        ContentUnavailableView(tr("Không có cuộn ghép", "No proof roll"), systemImage: "film.stack")
+      } else if !ready, failure == nil, preview?.0.selection != request.selection {
         ProgressView(tr("Đang ghép ảnh", "Preparing sheet"))
       }
     }
   }
   private var controls: some View {
     VStack(alignment: .leading, spacing: 13) {
-      field(tr("Kiểu trình bày", "Layout")) { name in
-        Picker(name, selection: $style) {
-          Text(tr("Dải phim", "Filmstrip")).tag(ContactSheet.Style.filmstrip)
-          Text(tr("Cổ điển", "Classic")).tag(ContactSheet.Style.classic)
-        }.labelsHidden()
+      if let archiveFailure {
+        Text(archiveFailure).foregroundStyle(amber).fixedSize(horizontal: false, vertical: true)
+        if damaged { DeleteProofButton { updateRoll(ProofRoll(), "") } }
+        if let failure, rollOnly { Text(failure).foregroundStyle(.red) }
       }
-      if style == .filmstrip {
-        field(tr("Cỡ bảng", "Sheet size")) { name in
-          Picker(name, selection: $fullRoll) {
-            Text(tr("Vừa ảnh", "Fit scans")).tag(false)
-            Text(tr("Cả cuộn · 40", "Full roll · 40")).tag(true)
-          }.labelsHidden()
-        }
-        if fullRoll && !studio.proofRoll.isEmpty {
-          Picker(tr("Xem", "Preview"), selection: $showingRoll) {
-            Text(tr("Dải này", "Current strip")).tag(false)
-            Text(tr("Cuộn ghép", "Roll") + "  \(studio.proofRoll.count)/40").tag(true)
-          }.labelsHidden()
+      if !rollOnly {
+        if studio.installedFormat == .standard {
+          ProofLayoutControls(
+            style: $style, fullRoll: $fullRoll, showingRoll: $showingRoll,
+            count: archiveFailure == nil ? studio.proofRoll.count : 0)
+        } else {
+          Text(studio.installedFormat.title + tr(" · Cổ điển", " · Classic")).font(.headline)
         }
       }
       if assembled {
-        ProofRollContents(roll: studio.proofRoll) { id in
-          studio.proofRoll = studio.proofRoll.removing(id)
-          if studio.proofRoll.isEmpty {
-            showingRoll = false
-            studio.proofTitle = ""
-          }
-        }
-      } else {
+        ProofRollContents(roll: studio.proofRoll, title: studio.proofTitle, update: updateRoll)
+      } else if !rollOnly {
         stripControls
-        if style == .filmstrip { numbering }
-      }
-      Divider()
-      field(tr("Tiêu đề", "Title")) { name in
-        TextField(name, text: assembled ? $studio.proofTitle : $title)
-      }
-      if style == .filmstrip && !assembled {
-        field(tr("Tên phim", "Film stock")) { name in
-          TextField(
-            name, text: $studio.filmLabel.stockText,
-            prompt: Text(tr("Ví dụ, Kodak Pro 100", "e.g. Kodak Pro 100")))
+        if style == .filmstrip {
+          ProofNumbering(
+            studio: studio, fullRoll: fullRoll, scannedEdges: request.selection.scannedEdges,
+            indices: indices)
+        }
+        Divider()
+        Self.proofField(tr("Tiêu đề", "Title")) { name in
+          TextField(name, text: $title)
+        }
+        if style == .filmstrip {
+          Self.proofField(tr("Tên phim", "Film stock")) { name in
+            TextField(
+              name, text: $studio.filmLabel.stockText,
+              prompt: Text(tr("Ví dụ, Kodak Pro 100", "e.g. Kodak Pro 100")))
+          }
         }
       }
     }
@@ -183,14 +188,14 @@ struct ContactSheetPanel: View {
   }
 
   @ViewBuilder private var stripControls: some View {
-    field(tr("Khung ảnh", "Frames")) { name in
+    Self.proofField(tr("Khung ảnh", "Frames")) { name in
       Picker(name, selection: $selected) {
         Text(tr("Cả dải", "All") + " (\(studio.frames.count))").tag(false)
         Text(tr("Đã chọn", "Selected") + " (\(studio.selectedIndices.count))")
           .tag(true).disabled(studio.selectedIndices.isEmpty)
       }.labelsHidden()
     }
-    field(tr("Bản in", "Print")) { name in
+    Self.proofField(tr("Bản in", "Print")) { name in
       Picker(name, selection: $negative) {
         Text(tr("Dương bản", "Positive")).tag(false)
         Text(tr("Âm bản", "Negative")).tag(true)
@@ -208,54 +213,19 @@ struct ContactSheetPanel: View {
           set: { studio.filmLabel.reversed = $0 ? true : nil })
         Toggle(tr("Đảo chiều dải phim", "Reverse strip"), isOn: reversed)
       }
-      Text(description).font(.callout).foregroundStyle(.secondary)
+      Text(
+        ProofCaption.description(
+          scannedEdges: request.selection.scannedEdges, negative: negative,
+          hasPositive: includes(negative: false), hasNegative: includes(negative: true),
+          style: style)
+      ).font(.callout).foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
     }
   }
-  private func field<Content: View>(_ name: String, @ViewBuilder content: (String) -> Content)
-    -> some View
-  {
-    VStack(alignment: .leading, spacing: 6) {
-      Text(name).font(.headline)
-      content(name)
-    }
-  }
+
 }
 
 extension ContactSheetPanel {
-  @ViewBuilder private var numbering: some View {
-    if fullRoll || !request.selection.scannedEdges {
-      HStack(alignment: .top, spacing: 12) {
-        field(tr("Số đầu dải", "First frame")) { name in
-          let first = Binding(
-            get: { studio.filmLabel.first },
-            set: { studio.filmLabel.first = min(99, max(0, $0)) })
-          HStack(spacing: 4) {
-            TextField(name, value: first, format: .number.grouping(.never))
-              .multilineTextAlignment(.center).monospacedDigit().frame(width: 46)
-            if studio.filmLabel.firstA == true { Text("A").monospaced() }
-            Stepper(name, value: first, in: 0...99).labelsHidden()
-          }
-        }.fixedSize()
-        field(tr("Đánh số", "Numbering")) { name in
-          Picker(name, selection: $studio.filmLabel.descending) {
-            Text(tr("Tăng dần", "Ascending")).tag(false)
-            Text(tr("Giảm dần", "Descending")).tag(true)
-          }.labelsHidden().controlSize(.small).frame(maxWidth: .infinity)
-        }
-      }
-      if !fullRoll,
-        indices.contains(where: {
-          studio.filmLabel.exportNumber(at: $0, count: studio.frames.count) < 0
-        })
-      {
-        Label(
-          tr("Số khung nhỏ hơn 0 sẽ không được in.", "Frame numbers below zero will be omitted."),
-          systemImage: "exclamationmark.triangle"
-        ).font(.caption).foregroundStyle(amber).fixedSize(horizontal: false, vertical: true)
-      }
-    }
-  }
   private var exportTitle: String {
     if saving { return tr("Đang lưu…", "Saving…") }
     if assembled { return tr("Xuất JPEG cả cuộn…", "Export roll JPEG…") }
@@ -275,7 +245,9 @@ extension ContactSheetPanel {
         Text("\(image.width) × \(image.height) px  ·  300 dpi  ·  sRGB")
           .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
       }
-      if request.selection.fullRoll && !assembled {
+      if request.selection.fullRoll && !assembled && archiveFailure == nil {
+        Text(tr("Bản xem trước sẽ được lưu trên máy.", "Previews will be saved on this Mac."))
+          .font(.caption).foregroundStyle(.secondary)
         Button(action: addStrip) {
           Label(tr("Ghép vào cuộn", "Add strip to roll"), systemImage: "plus")
             .frame(maxWidth: .infinity)
@@ -287,39 +259,49 @@ extension ContactSheetPanel {
       }.buttonStyle(.borderedProminent).controlSize(.large).tint(amber).disabled(!ready)
     }
   }
-  private var description: String {
-    if request.selection.scannedEdges {
-      return tr(
-        "Hiện cả khung và viền phim gốc, kể cả phần ngoài vùng cắt.",
-        "Includes the entire exposure and scanned edges, even outside your crop.")
-    }
-    if !negative && includes(negative: true) {
-      return tr(
-        "Giữ vùng cắt và màu đã chỉnh. Ảnh từ âm bản theo chiều dải phim.",
-        "Keeps crops and color edits. Negatives follow the strip’s orientation.")
-    }
-    if !negative {
-      return tr(
-        "Giữ vùng cắt, chiều ảnh và màu đã chỉnh của từng khung.",
-        "Includes each frame’s crop, orientation and color edits.")
-    }
-    if includes(negative: false) {
-      return tr(
-        "Khung có dấu † là âm bản mô phỏng bằng cách đảo màu ảnh dương bản.",
-        "Frames marked † are simulated negatives made by inverting a positive.")
-    }
-    if style == .filmstrip {
-      return tr(
-        "Giữ vùng cắt và chiều dải phim. Viền lấy màu từ nền phim.",
-        "Keeps your crop and the strip’s orientation. Borders use the film base color.")
-    }
-    return tr(
-      "Giữ màu âm bản gốc, vùng cắt và chiều ảnh của từng khung.",
-      "Keeps the film mask, crop and orientation of each frame.")
-  }
+
 }
 
 extension ContactSheetPanel {
+  private func restoreRoll() async {
+    let resume = studio.resumeProof || rollOnly
+    studio.resumeProof = false
+    defer { loading = false }
+    guard rollOnly || studio.installedFormat == .standard else { return }
+    do {
+      try await studio.restoreProofRoll()
+      guard let first = studio.proofRoll.entries.first?.proof else { return }
+      showingRoll = resume
+      fullRoll = true
+      negative = first.negative
+      negativeEdges = !first.negative || first.scannedEdges
+      positiveEdges = !first.negative && first.scannedEdges
+    } catch is CancellationError {
+      return
+    } catch {
+      archiveFailure = error.localizedDescription
+      damaged = error as? ProofArchive.Problem == .damaged
+    }
+  }
+
+  private func updateRoll(_ roll: ProofRoll, _ title: String) {
+    guard !saving else { return }
+    saving = true
+    failure = nil
+    Task {
+      defer { saving = false }
+      do {
+        try await studio.saveProofRoll(roll, title: title, damaged: damaged)
+        damaged = false
+        archiveFailure = nil
+        showingRoll = !roll.isEmpty
+        if rollOnly && roll.isEmpty { dismiss() }
+      } catch {
+        failure = error.localizedDescription
+      }
+    }
+  }
+
   private func refresh(_ current: Request) async {
     failure = nil
     saved = nil
@@ -361,10 +343,9 @@ extension ContactSheetPanel {
     guard ready, !assembled, let (key, sheet) = cached, key == request.selection else { return }
     do {
       let name = studio.source?.lastPathComponent ?? tr("Dải phim", "Filmstrip")
-      let roll = try studio.proofRoll.adding(sheet, label: request.label, name: name)
-      if studio.proofRoll.isEmpty { studio.proofTitle = request.title }
-      studio.proofRoll = roll
-      showingRoll = true
+      let roll = try studio.proofRoll.adding(
+        sheet, label: request.label, name: name, title: request.title)
+      updateRoll(roll, studio.proofRoll.isEmpty ? request.title : studio.proofTitle)
     } catch {
       failure = error.localizedDescription
     }

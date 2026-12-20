@@ -19,49 +19,98 @@ extension Studio {
 
   func capture(preview: Bool, batch: Bool = false, selection: [CGRect]? = nil) {
     guard job == nil else { return }
-    let mount = self.mount
-    let resolution = preview ? previewDPI : dpi
-    let brightness = preview ? 0 : scanBrightness
-    let fullBorder = !preview && scanFullBorder
-    if fullBorder && mount == .holder {
+    if preview {
+      captureBedPreview()
+      return
+    }
+    guard canStartScan() else { return }
+    if scanFullBorder && mount == .holder {
       error = FullBorderScan.holderHint
       return
     }
     // Proof selections are already expanded and projected onto the bed.
     let regions = selection ?? (batch ? candidates : [region]).map { scanArea(for: $0) }
+    guard let files = scanFiles(regions: regions) else { return }
+    do {
+      try startScan(ScanResumePlan(studio: self, regions: regions, files: files))
+    } catch { self.error = error.localizedDescription }
+  }
+
+  func canStartScan() -> Bool {
+    scanResume.refresh()
+    guard !scanResume.hasQueue else {
+      error = tr(
+        "Hãy tiếp tục hoặc bỏ hàng đợi trước khi quét mới.",
+        "Resume or forget the existing queue before starting another scan.")
+      return false
+    }
+    return filmFormat.supports(mount)
+  }
+
+  private func captureBedPreview() {
+    let mount = self.mount
+    let format = filmFormat
+    let resolution = previewDPI
     let focus = calibrationFocus
-    guard let destinations = scanFiles(preview: preview, regions: regions) else { return }
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(
+      UUID().uuidString + ".tif")
+    clearPreview()
     error = nil
-    let title =
-      preview
-      ? tr("Đang quét xem trước", "Scanning preview") : tr("Đang quét phim", "Scanning film")
-    start(title) {
+    start(tr("Đang quét xem trước", "Scanning preview") + " · \(resolution) dpi") {
+      defer { try? FileManager.default.removeItem(at: file) }
       let start = CFAbsoluteTimeGetCurrent()
-      var completed: [URL] = []
-      defer {
-        if batch && !completed.isEmpty {
-          NSWorkspace.shared.activateFileViewerSelecting(completed)
-        }
-      }
-      defer { if preview { try? FileManager.default.removeItem(at: destinations[0]) } }
       try await self.quitMonitorIfRequested()
-      for (i, file) in destinations.enumerated() {
-        try Task.checkCancellation()
-        self.status = Self.scanProgress(
-          preview: preview, index: i, total: destinations.count, dpi: resolution)
-        try await Scanner.capture(
-          to: file, dpi: resolution, rect: preview ? nil : regions[i], preview: preview,
-          brightness: brightness, mount: mount, focus: focus)
-        completed.append(file)
-      }
-      guard self.mount == mount else { return }
+      try await Scanner.capture(
+        to: file, dpi: resolution, rect: nil, preview: true, mount: mount, focus: focus)
+      guard self.mount == mount, self.filmFormat == format else { return }
       self.elapsed = String(
         format: "%.1f s · %d dpi", CFAbsoluteTimeGetCurrent() - start, resolution)
-      if brightness != 0 { self.elapsed += " · TIFF \(brightness)" }
-      if preview {
-        try await self.usePreview(destinations[0], dpi: resolution)
+      try await self.usePreview(file, dpi: resolution)
+    }
+  }
+
+  func startScan(_ plan: ScanResumePlan, confirmation: ScanResumeStore.Confirmation = .new) {
+    guard job == nil, plan.mount == mount, plan.format == filmFormat else { return }
+    if !scanResume.accepts(confirmation, for: plan) {
+      error = tr("Căn lại phim và quét xem trước.", "Realign the film and scan a new preview.")
+      return
+    }
+    error = nil
+    elapsed = ""
+    start(tr("Kiểm tra hàng đợi", "Checking scan queue")) {
+      let start = CFAbsoluteTimeGetCurrent()
+      var saved = [URL]()
+      defer {
+        if plan.pair == nil && plan.steps.count > 1 && !saved.isEmpty {
+          NSWorkspace.shared.activateFileViewerSelecting(saved)
+        }
+      }
+      try await self.scanResume.run(
+        plan, confirmation: confirmation,
+        prepare: { try await self.quitMonitorIfRequested() },
+        perform: { step, rect, index, total in
+          let kind = step.infrared ? "IR" : "RGB · \(step.brightness)"
+          self.status =
+            index == 0
+            ? tr("Kiểm tra hỗ trợ IR", "Checking infrared support")
+            : tr("Đang quét", "Scanning") + " \(index)/\(total) · \(plan.dpi) dpi · " + kind
+          try await Scanner.capture(
+            to: step.url, dpi: plan.dpi, rect: rect, brightness: step.brightness,
+            mount: plan.mount, focus: plan.settings.focus, infrared: step.infrared,
+            probe: index == 0)
+          if index != 0 { saved.append(plan.steps[index - 1].url) }
+        })
+      try Task.checkCancellation()
+      guard self.mount == plan.mount, self.filmFormat == plan.format else { return }
+      self.elapsed = String(format: "%.1f s · %d dpi", CFAbsoluteTimeGetCurrent() - start, plan.dpi)
+      if plan.settings.brightness != 0 { self.elapsed += " · TIFF \(plan.settings.brightness)" }
+      if let pair = plan.pair {
+        try self.scanResume.forget()
+        self.scanPair = pair
       } else {
-        try await self.openCapture(destinations[0], mount: mount, fullBorder: fullBorder)
+        try await self.openCapture(
+          plan.steps[0].url, mount: plan.mount, fullBorder: plan.fullBorder)
+        try self.scanResume.forget()
       }
     }
   }
@@ -76,15 +125,8 @@ extension Studio {
     scanning = false
   }
 
-  private static func scanProgress(preview: Bool, index: Int, total: Int, dpi: Int) -> String {
-    let label =
-      preview
-      ? tr("Xem trước", "Preview")
-      : tr("Đang quét dải \(index+1)/\(total)", "Scanning strip \(index+1)/\(total)")
-    return "\(label) · \(dpi) dpi"
-  }
-
-  private func clearPreview() {
+  func clearPreview() {
+    scanResume.clearAlignment()
     previewRaster = nil
     board = nil
     region = .zero
@@ -95,47 +137,43 @@ extension Studio {
 
   func resetForMount(defaults: UserDefaults = .standard) {
     clearPreview()
-    if mount == .holder { scanFullBorder = false }
+    if mount == .holder || !filmFormat.is35mm { scanFullBorder = false }
     error = nil
-    dpi = mount == .glass ? 1200 : 2400
+    dpi = filmFormat.suggestedDPI(for: mount)
     let profile = CalibrationProfile.load(mount: mount, defaults: defaults)
     calibrationFocus = profile?.focus
     calibrationNotch = profile?.notch
     scanBrightness = profile?.brightness ?? (mount == .glass ? 0 : -1)
     remembered = ScanArea.decode(
-      defaults.array(forKey: mount.areaKey) as? [Double] ?? [], mount: mount)
+      defaults.array(forKey: filmFormat.areaKey(mount)) as? [Double] ?? [], mount: mount)
   }
 
   func usePreview(_ file: URL, dpi: Int) async throws {
     let mount = self.mount
+    let format = filmFormat
     let (image, areas, clipped, raster) = try await background {
       let raster = try RasterIO.read(file)
-      let areas = BedDetector.regions(in: raster, dpi: dpi, mount: mount)
+      let areas = BedDetector.regions(in: raster, dpi: dpi, mount: mount, format: format)
       return (try RasterIO.cgImage(raster), areas, BedDetector.hasRedClipping(raster), raster)
     }
     try Task.checkCancellation()
-    guard self.mount == mount else { return }
+    guard self.mount == mount, self.filmFormat == format else { return }
+    scanResume.inspectPreview(raster, dpi: dpi, mount: mount, format: format)
     previewClipped = clipped
     previewRaster = raster
     board = image
     boardDPI = dpi
     candidates = areas
-    region = areas.first ?? .zero
+    region = format == .eightTen ? CGRect(origin: .zero, size: mount.bedSize) : areas.first ?? .zero
   }
 
   func rememberArea(defaults: UserDefaults = .standard) {
     guard mount.contains(region) else { return }
     remembered = region
-    defaults.set(ScanArea.values(region), forKey: mount.areaKey)
+    defaults.set(ScanArea.values(region), forKey: filmFormat.areaKey(mount))
   }
 
-  private func scanFiles(preview: Bool, regions: [CGRect]) -> [URL]? {
-    if preview {
-      clearPreview()
-      return [
-        FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".tif")
-      ]
-    }
+  private func scanFiles(regions: [CGRect]) -> [URL]? {
     guard !regions.isEmpty, regions.allSatisfy({ ScanArea.fits($0, dpi: dpi, mount: mount) }) else {
       error = tr("Vùng quét quá lớn hoặc không hợp lệ.", "The scan area is too large or invalid.")
       return nil

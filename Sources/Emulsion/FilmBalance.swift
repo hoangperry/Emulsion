@@ -25,22 +25,38 @@ struct FilmBalance: Sendable {
         for channel in 0..<3 { samples[channel].append(pixel[channel]) }
       }
     }
-    let channels = samples.map { $0.sorted() }
+    let levels = samples.map { channel in
+      let sorted = channel.sorted()
+      return landmarks(sorted, tail: 0.001)
+    }
+    return try fit(levels, count: frames.count)
+  }
+
+  // Keep the same channel landmarks for strip estimates and stored roll profiles.
+  static func landmarks(_ sorted: [Double], tail: Double) -> [Double] {
+    let distances = [0.02, 0.10, 0.25, 0.50, 0.75, 0.90, 0.98]
+    return [percentile(sorted, 1 - tail)] + distances.map { percentile(sorted, 1 - $0) }
+      + [percentile(sorted, tail)]
+  }
+
+  static func fit(_ levels: [[Double]], count: Int) throws -> Self {
+    guard levels.count == 3, levels.allSatisfy({ $0.count == 9 }) else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
     var clear = RGB.zero
     var span = RGB.zero
     for c in 0..<3 {
-      clear[c] = percentile(channels[c], 0.999)
-      span[c] = max(0.32, log(clear[c] / percentile(channels[c], 0.001)))
+      clear[c] = levels[c][0]
+      span[c] = max(0.32, log(clear[c] / levels[c][8]))
     }
     // Regularize flat or repeated steps. Only a well-populated strip supports a strong
     // correction for the different contrast of the red, green and blue layers.
-    let strength = min(0.92, 0.55 + 0.1 * Double(frames.count))
+    let strength = min(0.92, 0.55 + 0.1 * Double(count))
     let densities = try (0..<3).map { c in
-      let distances = [0.02, 0.10, 0.25, 0.50, 0.75, 0.90, 0.98]
       var knots: [CGPoint] = [.zero]
-      for q in distances where c != 1 {
-        let x = log(clear[c] / percentile(channels[c], 1 - q)) / span[c]
-        let y = log(clear.y / percentile(channels[1], 1 - q)) / span.y
+      for i in 1...7 where c != 1 {
+        let x = log(clear[c] / levels[c][i]) / span[c]
+        let y = log(clear.y / levels[1][i]) / span.y
         let previous = knots.last ?? .zero
         guard x - previous.x > 0.012, y > previous.y, x < 0.99, y < 0.99 else { continue }
         knots.append(CGPoint(x: x, y: y))
@@ -73,8 +89,8 @@ struct FilmBalance: Sendable {
     return sorted[Int((Double(sorted.count - 1) * p).rounded())]
   }
 
-  private static func eachPixel(
-    _ image: Raster, area: CGRect, budget: Int, visit: (RGB) -> Void
+  static func eachPixel(
+    _ image: Raster, area: CGRect, budget: Int, visit: (SIMD3<Double>) -> Void
   ) throws {
     let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
     let region = area.integral.intersection(bounds)

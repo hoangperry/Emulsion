@@ -2,8 +2,10 @@ import Foundation
 
 enum BedDetector {
   /// Scanner coordinates in millimetres, measured from the top-left of a TPU preview.
-  static func regions(in image: Raster, dpi: Int, mount: ScanMount = .glass) -> [CGRect] {
-    guard dpi == 75 || dpi == 150, image.hasValidDimensions,
+  static func regions(
+    in image: Raster, dpi: Int, mount: ScanMount = .glass, format: FilmFormat = .standard
+  ) -> [CGRect] {
+    guard dpi == 75 || dpi == 150, format.supports(mount), image.hasValidDimensions,
       image.pixels.count == image.width * image.height * 3
     else { return [] }
 
@@ -20,10 +22,11 @@ enum BedDetector {
     for seed in mask.indices where mask[seed] {
       if Task.isCancelled { return [] }
       collect(seed, mask: &mask, stride: stride, into: &component)
-      guard let rect = filmBounds(component, stride: stride, unit: unit, mount: mount) else {
-        continue
+      if let rect = filmBounds(
+        component, stride: stride, unit: unit, mount: mount, format: format)
+      {
+        regions.append(rect.intersection(bed))
       }
-      regions.append(rect.intersection(bed))
     }
     return regions
   }
@@ -79,7 +82,7 @@ enum BedDetector {
   }
 
   private static func filmBounds(
-    _ points: [Int], stride: Int, unit: Double, mount: ScanMount
+    _ points: [Int], stride: Int, unit: Double, mount: ScanMount, format: FilmFormat
   ) -> CGRect? {
     guard Double(points.count) * unit * unit >= 160 else { return nil }
     var left = stride
@@ -101,7 +104,7 @@ enum BedDetector {
       return nil
     }
 
-    // A tilted 35 mm strip can have a much wider bounding box. Check its median
+    // A tilted strip can have a much wider bounding box. Check its median
     // transverse span, keeping the entire bounding box for the actual scan.
     var low = [Int](repeating: length, count: length)
     var high = [Int](repeating: 0, count: length)
@@ -117,28 +120,50 @@ enum BedDetector {
     let bounds = CGRect(
       x: Double(left) * unit, y: Double(top) * unit,
       width: Double(width) * unit, height: Double(height) * unit)
-    if mount == .holder {
-      // The V850 aperture exposes about 25 mm and masks both perforated edges.
-      // Include the rails to keep the nominal strip width used for frame cropping.
-      guard (22...28).contains(median) else { return nil }
-      let inset = (min(bounds.width, bounds.height) - 34.7) / 2
-      return width > height
-        ? bounds.insetBy(dx: -0.7, dy: inset) : bounds.insetBy(dx: inset, dy: -0.7)
+    if format.isSheet {
+      // Check both dimensions. A sheet can fill the bed and has no frame pitch.
+      let aspect = format.aperture
+      guard (0.9...1.14).contains(median / aspect.height),
+        (0.9...1.14).contains(Double(length) * unit / aspect.width)
+      else { return nil }
+      return bounds.insetBy(dx: -2, dy: -2)
     }
-    guard (28...40).contains(median) else { return nil }
-    return glassBounds(bounds, low: low, high: high, unit: unit).insetBy(dx: -4, dy: -4)
+    guard format == .standard || Double(length) * unit >= format.aperture.width * 0.8
+    else { return nil }
+    if mount == .holder {
+      return holderBounds(bounds, median: median, format: format)
+    }
+    let breadth = format.is35mm ? 28.0...40.0 : 53.0...67.0
+    guard breadth.contains(median) else { return nil }
+    return glassBounds(
+      bounds, low: low, high: high, unit: unit, minimum: format.filmWidth - 0.5
+    ).insetBy(dx: -4, dy: -4)
+  }
+
+  private static func holderBounds(
+    _ bounds: CGRect, median: Double, format: FilmFormat
+  ) -> CGRect? {
+    // A holder masks both edges. Include the rails to keep the nominal
+    // strip width used for frame cropping, even on a 120 film holder.
+    let window = format.is35mm ? 22.0...28.0 : 52.0...62.0
+    guard window.contains(median) else { return nil }
+    let breadth = format.is35mm ? 34.7 : format.filmWidth
+    let inset = (min(bounds.width, bounds.height) - breadth) / 2
+    return bounds.width > bounds.height
+      ? bounds.insetBy(dx: -0.7, dy: inset) : bounds.insetBy(dx: inset, dy: -0.7)
   }
 
   private static func glassBounds(
-    _ bounds: CGRect, low: [Int], high: [Int], unit: Double
+    _ bounds: CGRect, low: [Int], high: [Int], unit: Double, minimum: Double
   ) -> CGRect {
     // The far edge may turn neutral under uneven illumination. Use the
-    // opposite edge of a 35 mm strip to recover its extent before padding.
+    // opposite edge of the strip to recover its extent before padding.
     let breadth = min(bounds.width, bounds.height)
     let length = low.count
     let trim = length / 50
-    let leading = min(8, max(0, 34.5 - Double(high.sorted()[trim]) * unit))
-    let trailing = min(8, max(0, Double(low.sorted()[length - 1 - trim]) * unit + 34.5 - breadth))
+    let leading = min(8, max(0, minimum - Double(high.sorted()[trim]) * unit))
+    let trailing = min(
+      8, max(0, Double(low.sorted()[length - 1 - trim]) * unit + minimum - breadth))
     if bounds.width > bounds.height {
       return CGRect(
         x: bounds.minX, y: bounds.minY - leading, width: bounds.width,

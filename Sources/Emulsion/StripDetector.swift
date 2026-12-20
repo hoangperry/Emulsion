@@ -1,10 +1,10 @@
 import Foundation
 
 enum StripDetector {
-  static func detect(_ input: Raster) -> Strip {
+  static func detect(_ input: Raster, format: FilmFormat = .standard) -> Strip {
     let bounds = CGRect(x: 0, y: 0, width: input.width, height: input.height)
     let fallback = Strip(image: input, frames: [Frame(rect: bounds)])
-    guard input.hasValidDimensions else { return fallback }
+    guard input.hasValidDimensions, !format.isSheet, !Task.isCancelled else { return fallback }
     let horizontal = input.width > input.height
     let width = min(input.width, input.height)
     let length = max(input.width, input.height)
@@ -12,10 +12,12 @@ enum StripDetector {
     // In that range, require visible margins and room for two exposures.
     guard width >= 40, length > width * 4 / 3,
       let film = estimate(input, width, length, horizontal),
-      length > width * 5 / 3
+      format != .standard || length > width * 5 / 3
         || (film.width < 0.9 * Double(width) && Double(length) >= 1.8 * film.width)
-    else { return singleExposure(input) ?? fallback }
-    let radius = Int(film.width * 0.333)
+    else { return singleExposure(input, format: format) ?? fallback }
+    let geometry = RollGeometry(
+      format: format, width: film.width, horizontal: horizontal, dpi: input.dpi)
+    let radius = geometry.radius
     let center = Int(film.center.rounded())
     guard center >= radius, center + radius <= width else { return fallback }
     let span = (center - radius)..<(center + radius)
@@ -23,14 +25,13 @@ enum StripDetector {
     let slope = abs(angle) * Double(length) < 0.5 ? 0 : angle
     let image = rotate(input, slope)
     guard !Task.isCancelled else { return fallback }
-    let rows = exposures(image, span, length, horizontal, film.width)
-    let half = isHalfFrame(rows, diameter: film.width)
-    guard rows.count >= 2, half || rows.contains(where: { Double($0.count) > film.width * 0.87 })
-    else {
-      return singleExposure(input) ?? fallback
+    let rows = exposures(image, span, length, horizontal, film.width, geometry: geometry)
+    let half = format == .standard && isHalfFrame(rows, diameter: film.width)
+    guard rows.count >= 2, half || geometry.matches(rows, length: length) else {
+      return singleExposure(input, format: format) ?? fallback
     }
     let margin = Int(ceil(abs(film.slope) * Double(radius + abs(center - width / 2))))
-    let pitch = half ? film.width * 0.5 : film.width
+    let pitch = half ? film.width * 0.5 : geometry.exposure
     let typical = frameLength(rows, valid: margin..<(length - margin), diameter: pitch)
     let frames = rows.map { interval in
       let row = interval.clamped(to: margin..<(length - margin))
@@ -152,7 +153,7 @@ enum StripDetector {
 
   private static func exposures(
     _ image: Raster, _ span: Range<Int>, _ length: Int,
-    _ horizontal: Bool, _ diameter: Double
+    _ horizontal: Bool, _ diameter: Double, geometry: RollGeometry? = nil
   ) -> [Range<Int>] {
     let columns = Array(
       stride(from: span.lowerBound, to: span.upperBound, by: max(1, span.count / 80)))
@@ -163,10 +164,16 @@ enum StripDetector {
     let means = (0..<length).map { v in
       columns.reduce(0) { $0 + light($1, v) } / columns.count
     }
-    let visible = means.indices.filter { means[$0] < 61000 * 3 }.sorted { means[$0] > means[$1] }
-    guard visible.count > length / 3 else { return [] }
+    let film = means.indices.filter { means[$0] < 61000 * 3 }
+    guard film.count > length / 3 else { return [] }
     // Model the clear film separately per column to tolerate uneven scanner illumination.
-    let clear = visible.dropFirst(visible.count / 200).prefix(max(1, visible.count / 40))
+    // A tightly cropped pair of panoramas can have less than 1% clear stock.
+    // Exclude the end rows where deskew interpolation mixes film and white bed.
+    let narrow = geometry?.requiresPitchCheck == true
+    let trim = narrow ? min(film.count / 10, max(3, Int(diameter * 0.02))) : 0
+    let visible = film.dropFirst(trim).dropLast(trim).sorted { means[$0] > means[$1] }
+    let clear = visible.dropFirst(visible.count / (narrow ? 700 : 200))
+      .prefix(max(1, visible.count / (narrow ? 180 : 40)))
     let base = columns.map { u in clear.map { light(u, $0) }.sorted()[clear.count / 2] }
     let total = base.reduce(0, +)
     // Adapt to thin negatives. Cap each sample's vote so a few dusty pixels
@@ -187,14 +194,15 @@ enum StripDetector {
     // A tilted strip walks across the scanner's illumination gradient. Retry only
     // merged exposures, leaving low-contrast frames elsewhere untouched.
     return first.flatMap { region -> [Range<Int>] in
-      guard Double(region.count) > diameter * 1.5 else { return [region] }
-      let margin = Int(diameter * 0.60)
+      let exposure = geometry?.exposure ?? diameter
+      guard Double(region.count) > exposure * 1.5 else { return [region] }
+      let margin = Int(exposure * 0.60)
       let revised = region.map { row in
         if row < region.lowerBound + margin || row >= region.upperBound - margin { return true }
         return occupied(row, limit: threshold * 2)
       }
       let parts = intervals(revised, diameter: diameter)
-      guard parts.count > 1, parts.allSatisfy({ Double($0.count) > diameter * 0.72 }) else {
+      guard parts.count > 1, parts.allSatisfy({ Double($0.count) > exposure * 0.72 }) else {
         return [region]
       }
       return parts.map { (region.lowerBound + $0.lowerBound)..<(region.lowerBound + $0.upperBound) }
@@ -288,14 +296,15 @@ enum RasterRows {
 extension StripDetector {
   /// A 38 mm square scan can be slightly wider than it is tall in either direction.
   /// Establish the transport axis from two tracks of regularly spaced holes.
-  private static func singleExposure(_ image: Raster) -> Strip? {
-    guard min(image.width, image.height) >= 72 else { return nil }
+  private static func singleExposure(_ image: Raster, format: FilmFormat) -> Strip? {
+    guard format.is35mm, min(image.width, image.height) >= 72 else { return nil }
+    let ratio = format == .panorama ? 1.6...2.4 : 0.41...1.42
     for horizontal in [true, false] {
       let length = horizontal ? image.width : image.height
       let width = horizontal ? image.height : image.width
       guard !Task.isCancelled,
         let film = estimate(image, width, length, horizontal),
-        (0.41...1.42).contains(Double(length) / film.width),
+        ratio.contains(Double(length) / film.width),
         hasRails(image, film: film, horizontal: horizontal)
       else { continue }
       let center = Int(film.center.rounded())
@@ -308,9 +317,10 @@ extension StripDetector {
       let minimum = Double(length) * 0.65
       let observed = rows.first { Double($0.count) >= minimum && $0.contains(length / 2) }
       let half = Double(length) / film.width < 0.75
+      let target =
+        format == .panorama ? format.aperture.width / format.filmWidth : (half ? 0.50 : 1.02)
       let inset = max(
-        Int(Double(length) * 0.035),
-        (length - Int(film.width * (half ? 0.50 : 1.02))) / 2)
+        Int(Double(length) * 0.035), (length - Int(film.width * target)) / 2)
       let aperture = observed ?? inset..<(length - inset)
       let left = max(0, Int(floor(film.center - film.width / 2)))
       let right = min(width, Int(ceil(film.center + film.width / 2)))

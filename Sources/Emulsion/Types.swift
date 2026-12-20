@@ -81,6 +81,7 @@ struct Adjust: Sendable, Equatable, Codable {
   var grainAware: Bool?
   var fullBorder: Bool?
   var whiteFrame: Bool?
+  var rollBalance: RollBalance?
 
   var usesStripBalance: Bool { negative && !monochrome && autoColor == true }
 
@@ -97,5 +98,6 @@ struct Adjust: Sendable, Equatable, Codable {
       && (0.05...5).contains(gamma) && (-3...3).contains(turns) && blackPoint >= 0
       && whitePoint <= 65535 && whitePoint - blackPoint >= 1 && (0.2...5).contains(midtone)
       && (0...3).contains(sharpness) && (1...8).contains(radius) && (filmBase?.isValid ?? true)
+      && (rollBalance?.isValid ?? true)
   }
 }

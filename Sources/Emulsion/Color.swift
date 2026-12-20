@@ -65,6 +65,13 @@ enum ColorEngine {
     -> [[Double]]
   {
     guard adjust.usesStripBalance else { return try curves(strip.image, area, adjust) }
+    if let roll = adjust.rollBalance {
+      let balance = try FilmBalance.fit(roll.levels, count: roll.frames)
+      let picture =
+        adjust.fullBorder == true
+        ? area : FilmBorder(strip, frame: Frame(rect: area), edit: Adjust(fullBorder: true)).sample
+      return try balance.curves(strip.image, area: picture, edit: adjust)
+    }
     let source =
       border.isolateBalance ? Strip(image: strip.image, frames: [Frame(rect: area)]) : strip
     let balance = try source.balance ?? FilmBalance.measure(source)

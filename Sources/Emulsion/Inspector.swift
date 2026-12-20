@@ -11,7 +11,7 @@ struct Inspector: View {
         VStack(alignment: .leading, spacing: 9) {
           heading(tr("Chuyển đổi phim", "Film Conversion"))
           FilmInputControls(adjust: $studio.adjust)
-          if studio.initialAdjust.negative { borderControls }
+          if studio.initialAdjust.negative && studio.installedFormat.is35mm { borderControls }
           if studio.mode == 0 { whiteFrameControls }
           BalanceControls(studio: studio)
         }

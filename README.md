@@ -1,10 +1,10 @@
 # Emulsion
 
-Scan 35 mm film on a Mac with the **Epson Perfection V700 Photo (GT-X900)**. Emulsion straightens each strip, finds the frames and turns color negatives into positives. You can proof a whole bed, fine-tune one photograph or export numbered 16-bit TIFFs and JPEGs. Combine several strips into one contact sheet.
+Scan 35 mm, 120 and sheet film on a Mac with the **Epson Perfection V700 Photo (GT-X900)**. Proof the bed, choose the pictures to capture, balance a roll of color negatives and export numbered 16-bit TIFFs and JPEGs. You can also work from existing scans or camera files.
 
 **[Download Emulsion for Mac](https://github.com/hoangperry/Emulsion/releases/latest/download/Emulsion.dmg)** · One installer for Apple silicon and Intel · macOS 14 or later
 
-[Quick start](#quick-start) · [Scanning](#scan-a-strip) · [Color](#automatic-and-manual-color) · [Export](#save-and-export) · [Borders](#film-edges-and-white-frames) · [Contact sheets](#contact-sheets) · [Infrared](#multi-pass-and-infrared) · [V700 tests](#v700-tests) · [SP-3000 comparison](#frontier-sp-3000-comparison) · [Build](#build-from-source)
+[Quick start](#quick-start) · [Film formats](#film-formats) · [Scanning](#scan-a-strip) · [Color](#automatic-and-manual-color) · [Export](#save-and-export) · [Borders](#film-edges-and-white-frames) · [Contact sheets](#contact-sheets) · [Infrared](#multi-pass-and-infrared) · [V700 tests](#v700-tests) · [SP-3000 comparison](#frontier-sp-3000-comparison) · [Build](#build-from-source)
 
 ![Emulsion showing the gallery frame, film navigator, histogram and manual color controls](examples/editor.jpg)
 
@@ -19,24 +19,42 @@ The app includes the scanner software and USB library. You do not need Epson Sca
 **First launch.** This release is ad-hoc signed and has no Apple notarization. If macOS cannot verify the developer, check that the download came from [our GitHub releases](https://github.com/hoangperry/Emulsion/releases). Only if you trust it, follow [Apple’s instructions](https://support.apple.com/en-us/102445) to open **System Settings → Privacy & Security → Open Anyway** after the first attempt. If macOS reports malware or damage, stop and check the download.
 
 <details>
-<summary>Alternative downloads and checksums for 0.8.5</summary>
+<summary>Alternative downloads and checksums for 0.9.0</summary>
 
-The same app is available as a ZIP for [Apple silicon](https://github.com/hoangperry/Emulsion/releases/download/v0.8.5/Emulsion-0.8.5-arm64.zip), [Intel](https://github.com/hoangperry/Emulsion/releases/download/v0.8.5/Emulsion-0.8.5-x86_64.zip) or [both](https://github.com/hoangperry/Emulsion/releases/download/v0.8.5/Emulsion-0.8.5-universal.zip). Unzip and move Emulsion to Applications. [SHA-256 checksums](https://github.com/hoangperry/Emulsion/releases/download/v0.8.5/SHA256SUMS.txt) cover the [0.8.5 disk image](https://github.com/hoangperry/Emulsion/releases/download/v0.8.5/Emulsion.dmg) and all ZIPs.
+The same app is available as a ZIP for [Apple silicon](https://github.com/hoangperry/Emulsion/releases/download/v0.9.0/Emulsion-0.9.0-arm64.zip), [Intel](https://github.com/hoangperry/Emulsion/releases/download/v0.9.0/Emulsion-0.9.0-x86_64.zip) or [both](https://github.com/hoangperry/Emulsion/releases/download/v0.9.0/Emulsion-0.9.0-universal.zip). Unzip and move Emulsion to Applications. [SHA-256 checksums](https://github.com/hoangperry/Emulsion/releases/download/v0.9.0/SHA256SUMS.txt) cover the [0.9.0 disk image](https://github.com/hoangperry/Emulsion/releases/download/v0.9.0/Emulsion.dmg) and all ZIPs.
 
 </details>
 
 | What you have | Where to start |
 | --- | --- |
-| Film on the V700 | Open **Scan Film**, choose a mount and [preview the bed](#scan-a-strip). |
-| A negative TIFF | Press **⌘O**. Check the detected frames in *Light Table*, then [review the conversion](#automatic-and-manual-color). |
+| Film on the V700 | Open **Scan Film**, choose a [format](#film-formats) and mount and [preview the bed](#scan-a-strip). |
+| A negative TIFF | Press **⌘O** and set *Film Format* in the file picker. Check the detected frames in *Light Table*, then [review the conversion](#automatic-and-manual-color). |
 | A positive image | Press **⌘O**. Turn off *Invert Negative* for a positive TIFF. JPEG, PNG and HEIC/HEIF open as single positives. |
 | A backlit camera capture | Choose **Tools → Camera Negative** for JPEG, PNG, HEIC/HEIF, TIFF or macOS-supported camera RAW. Use flat film and even lighting. RAW files must fit the image size limit and be at most 512 MiB. |
 
 You can work from files without a scanner. To try a look on your own negative, [download a preset](#try-the-five-edits) and import it in *Profiles → Film Presets…*.
 
+## Film formats
+
+Choose **Film Format** before previewing the bed or opening a file. For 35 mm, leave *Auto* selected unless you shot panoramas. When a roll contains both sizes, select the appropriate section of the strip for each pass.
+
+| Film | Choose | What Emulsion looks for |
+| --- | --- | --- |
+| 35 mm | Auto | Standard or half-frame pictures, with optional perforations and edge reading |
+| 35 mm panoramic | 65:24 | [XPan-sized 65 × 24 mm exposures](https://www.hasselblad.com/de-de/about/history/xpan/) with optional real edges |
+| 120 | 6×6, 6×7, 6×8, 6×9, 6×12 or 6×17 | A nominal 56 mm image width and the gaps between pictures. The guides use lengths of 56, 69, 76, 84, 112 and 168 mm respectively. |
+| Sheet film | 4×5″ | One intact image per area. Place a 101.6 × 127 mm guide in either orientation. |
+| Sheet film | 8×10″ | One intact image on the 203.2 × 254 mm glass area. Emulsion selects the full-width source automatically. |
+
+**For two 4×5 sheets**, choose *Film Holder* and preview the bed. Use *Place One Frame* and *Swap Axes*, then click the center of the first sheet. Drag to refine the crop and click *Pin Area*. Repeat for the other sheet. Check the cyan outlines and click *Scan 2 Pinned* to save two TIFFs. *Clear Pins* restores the detected regions. Pins last for this preview and format.
+
+**For 8×10**, use the [V700 film area guide](https://files.support.epson.com/pdf/prv7ph/prv7phug.pdf#page=34) and leave the calibration area clear. *Full 8×10″ bed* restores the full rectangle after a crop. IR is unavailable on this source. A full 4×5 at 2,400 dpi or an 8×10 at 1,200 dpi is about 115 MP, or 691 MB of uncompressed RGB data. The app suggests a lower setting when needed to fit memory. Crop a smaller area for a higher-resolution detail scan.
+
+**Check the edges before scanning.** Actual camera gates and holder openings vary. Bed detection looks for the orange mask of a color negative. If a sheet or roll is missed, including on monochrome film, drag the area manually. Keep the whole area if frame gaps are ambiguous and refine crops in Filmstrip. The new formats have been tested with simulated negatives. Our [physical tests](#v700-tests) used 35 mm film in a V700, including a V850 holder. V800 and V850 scanners have not been tested.
+
 ## Scan a strip
 
-**Start at 2,400 dpi, focus 89 and TIFF Brightness −1** with raised anti-Newton ring (ANR) glass or a V850 holder. On our V700, switching the scan source made a much larger difference to detail than increasing the resolution to 3,200 dpi. [See the measurements](#v700-tests).
+For 35 mm, **start at 2,400 dpi, focus 89 and TIFF Brightness −1** with raised anti-Newton ring (ANR) glass or a V850 holder. On our V700, switching the scan source made a much larger difference to detail than increasing the resolution to 3,200 dpi. [See the measurements](#v700-tests).
 
 Choose *Film Mount* before previewing. The V850 entry refers to a holder used on the V700. The table shows the initial settings before any saved calibration.
 
@@ -52,7 +70,13 @@ Choose *Film Mount* before previewing. The V850 entry refers to a holder used on
 4. **Check the capture.** Use 1,200 dpi for a quick check. If red clips, check the calibration area and try −1, then −2. Move back toward *Default* if dense areas lose detail. *TIFF Brightness* affects the final capture only.
 5. **Save the negative.** Click *Scan TIFF* and choose a new filename. Keep the 48-bit RGB TIFF (16 bits per channel) as your master. *Scan … Detected Strips* saves each detected region separately and ignores manual changes to the amber rectangle.
 
-*Save Area* and *Use Saved Area* remember a region per mount. Switching mounts clears the preview and recalls that mount’s settings. Preview again if you move the film or glass.
+*Save Area* and *Use Saved Area* remember a region for each mount and film format. Preview again if you move the film or glass.
+
+**If the scanner is missing**, open *Scanner Diagnostics* (stethoscope), choose *Check USB* and follow the suggested fix. *Retry* checks the connection and selected source again. It does not start a capture.
+
+**If a scan stops**, reopen *Scan Film → Resume Roll…*. Scan a fresh preview and reopen the queue. Check the marked areas, confirm alignment and resume. Emulsion verifies completed TIFFs and skips them. Multi-pass work requires a preview before the first capture and a matching preview to resume. If a regular scan began without a preview, alignment must be checked manually. A preview cannot verify pixel-level registration.
+
+Keep the destination folder and drive in place. If the film moved or the destination changed, *Forget Queue…* leaves saved TIFFs in place so you can start a new scan. An interruption before verification may leave an `Emulsion-Pending-…tif` file in that folder. Emulsion repeats unverified work and never overwrites an existing TIFF.
 
 ### Proof and calibration
 
@@ -62,6 +86,8 @@ Choose *Film Mount* before previewing. The V850 entry refers to a holder used on
 
 **Scan Film → Proof Sheet…** reuses the last 75 or 150 dpi preview. Choose all strips or the current rectangle, keep whole strips or split them into frames, switch between positive and negative, rotate 180° or adjust positive exposure. *Save Sheet JPEG* saves the entire proof. Click the pictures you want to scan as 48-bit TIFFs. Check focus on a high-resolution capture.
 
+**Smart Batch** appears when neighboring selections on one strip fit into fewer scanner passes. Compare the estimated TIFF sizes and pass counts with *Separate*. Smart Batch writes one TIFF per group. Unchecked pictures, different strips and the memory limit break up groups. Keep *Separate* for one TIFF per picture. Sheets always stay separate. These are planned passes, with no measured USB speedup yet.
+
 **Scan Film → Calibrate…** tests a patch up to 20 × 12 mm at 2,400 dpi. Center the selection on fine detail with both light and dark tones. The focus sweep tries 64, 76, 89, 104, 114 and 124. The brightness sweep checks 0, −1 and −2. To work offline, inspect the current TIFF or use *Choose TIFFs…* with up to 12 scans of the same area at the same resolution.
 
 Compare green-channel edge widths, clipping and usable tonal range. Check the nine-zone sharpness map and suspected Newton rings at 1:1. Smooth subjects and repeating patterns can trigger warnings. *Apply & Save* remembers focus and brightness per scanner model and mount. Adjust holder feet by hand. This calibration measures capture quality and does not produce an IT8 color profile.
@@ -69,6 +95,8 @@ Compare green-channel edge widths, clipping and usable tonal range. Check the ni
 ## Automatic and manual color
 
 New negative TIFFs open in **Strip Auto**. Emulsion estimates a common color balance from the interiors of complete frames, aligns the red and blue density curves to green and sets black, white and midtone levels for each picture. This approach draws on [Sasha’s OptiScan 135 editor notes](https://github.com/sasha-nordiclab/optiscan135/blob/main/docs/editor.md).
+
+**Roll Auto** uses your own negatives. Save at least two strips of one roll in *Tools → Film Library…*. Keep the same film stock, format and input type. Check the complete color frames you want to learn from, update the other strips in the library and choose *Image → Roll Auto*. Emulsion uses the current selection on the open strip and the saved selections on the others. The balance applies to all color negatives on the open strip and keeps individual edits and exposure. Choose *Lock Roll* to reuse the estimate when you opt in on another strip. No lab reference is required.
 
 The five **Kodak Pro 100** frames below came from one 48-bit V700 TIFF under raised ANR glass, using *Transparency Unit*, focus 89, 2,400 dpi and brightness −1. **Both columns use the negative alone.** No reference JPEG, lab match or external color profile was used. Click a picture to see the larger example.
 
@@ -113,7 +141,7 @@ Each pair shares the same orientation, crop and sharpening (0.50 at a 1 px radiu
 
 1. In **Light Table** (⌘1), choose three, four or six frames per row. Click a picture to edit it. Click the mark beneath a picture to include it in a batch.
 2. In **Filmstrip** (⌘5), select a frame and drag to redraw its crop. Use *Add* for a missed frame. With *Sample Base*, click clear film between pictures, away from lettering and perforations.
-3. In **Image** (⌘2), try *Per Frame* for an independent estimate when one color dominates the strip. Older recipes and presets without a mode retain their original conversion. Neither automatic method has been measured against a calibrated color target.
+3. In **Image** (⌘2), try *Per Frame* for an independent estimate when one color dominates the strip. Older recipes and presets without a mode retain their original conversion. We have not measured color accuracy against a calibrated target.
 4. Compare variants in **Color** (⌘3) and **Tone** (⌘4). Apply color edits to the whole image, shadows, midtones or highlights. Use *16-bit Levels* for black, white and midtone points. A slider’s reset arrow restores just that setting.
 5. Click **Auto Color** for one picture or *Selected* for checked color negatives. This resets color and levels while preserving framing, orientation, film base and sharpening. Use *Undo Auto Color* before your next edit. Positive and monochrome frames are skipped.
 
@@ -123,7 +151,7 @@ Use **⌘[** and **⌘]** to change frames without losing your selection. **⌘I
 
 **Image → 1:1** shows one source pixel per display pixel on crops up to 32 MP. *Fit*, *2×* and *4×* use a preview. **Tools → Film Loupe** (⌘L) follows the pointer at 2×, 4× or 8× on the original or corrected image. Use the arrow keys to compare frames. Above 32 MP, the loupe uses a preview up to 5,600 px on its long side.
 
-**Tools → Frame Quality & Dust** flags soft detail, clipped shadows and highlights, incomplete crops, colored borders and possible dust. Inspect marks before correcting them. Grain can trigger false positives. *Protect Film Grain* reduces sharpening on fine texture. For compatible film, you can also [inspect an infrared pass](#multi-pass-and-infrared).
+**Tools → Frame Quality & Dust** flags soft detail, clipped shadows and highlights, incomplete crops, colored borders and possible dust. Inspect marks before correcting them. Grain can trigger false positives. *Protect Film Grain* reduces sharpening on fine texture. For compatible film, you can also [inspect an infrared pass](#multi-pass-and-infrared). The suggested pass uses clipped samples in the source image and possible dust near the center. It never starts a scan. Inspect the marked spots and confirm film compatibility first.
 
 <details>
 <summary>View the quality report and dust map</summary>
@@ -136,7 +164,7 @@ Use **⌘[** and **⌘]** to change frames without losing your selection. **⌘I
 
 | What you want to keep | Command | What to expect |
 | --- | --- | --- |
-| The work on this strip | **⌘S** | Save a JSON recipe with frame boundaries, edits and selections. Reopen the original TIFF and use *Recipe → Load from JSON…*. |
+| The work on this strip | **⌘S** | Save a JSON recipe with film format, frame boundaries, edits and selections. Reopen the original TIFF in the same format and use *Recipe → Load from JSON…*. |
 | A look for other scans | **Profiles → Film Presets…** | Choose *Current Edit*, *Neutral*, *Soft Sun*, *Vivid* or *Monochrome*. Check *Film input* for negative or positive, compare the preview and apply to the current or selected frames. *Export New JSON…* saves a reusable preset. |
 | A local catalog | **Tools → Film Library** | Store roll date, stock, camera, lens, ISO and lab. Adding a strip records its location, framing, edits, numbering and selection. Update the entry after editing. |
 | Finished photographs | **Export** | Choose 16-bit TIFF or JPEG for the current frame, selection or entire strip. *Selected (n) · TIFF + JPEG* writes both formats in one pass. Full-size exports retain valid source DPI. |
@@ -169,7 +197,7 @@ Use *Sync* to copy either choice to checked photographs. Contact sheets have the
 
 ## Contact sheets
 
-Use **Profiles → Contact Sheet…** (⌘P) for a finished sheet from edited frames. Choose *All* or *Selected* and enter a title. *Classic* adds captions. *Filmstrip* shows the film at a consistent scale, including a shorter final strip when needed. For a quick index before scanning, use [Proof Sheet](#proof-and-calibration).
+Use **Profiles → Contact Sheet…** (⌘P) for a finished sheet from edited frames. Choose *All* or *Selected* and enter a title. *Classic* adds captions. *Filmstrip* shows the film at a consistent scale, including a shorter final strip when needed. For a quick index before scanning, use [Proof Sheet](#proof-and-calibration). Panoramas, 120 and sheet film use *Classic* to preserve their proportions without simulated 35 mm perforations.
 
 ### Scanned and reconstructed negatives
 
@@ -199,7 +227,8 @@ For **reconstructed edges**, turn off *Scanned edges* in *Filmstrip*. Enter the 
 1. Open the first strip and choose *Filmstrip → Full roll · 40*. Set the film stock, first frame, numbering direction, print and edge options. Click *Add strip to roll*.
 2. Open the next TIFF, press **⌘P** and set its first number. Check *Reverse strip* if needed. The first strip sets the page direction. Duplicate positions, different stock names and incompatible settings are rejected.
 3. Switch between *Current strip* and *Roll* to check placement. To refresh an edited strip, remove it with the minus button and add it again.
-4. **Export the roll before quitting.** The assembled sheet uses in-memory previews for this session. Choose *Export roll JPEG…* for the assembly, *Export strip JPEG…* for one strip in full-roll mode, or *Export JPEG…* for *Fit scans* and *Classic*. The sheet is a 3,600 px wide sRGB JPEG at 300 dpi.
+4. **Resume later.** Emulsion saves one assembled 35 mm proof roll locally, including previews, numbering and print settings. *Tools → Resume Proof Roll…* reopens it without the original TIFFs. Choose *Rename…* to change its title or *Delete proof roll…* to remove the saved assembly. Keep your original TIFFs for editing.
+5. Choose *Export roll JPEG…* for the assembly, *Export strip JPEG…* for one strip in full-roll mode, or *Export JPEG…* for *Fit scans* and *Classic*. The sheet is a 3,600 px wide sRGB JPEG at 300 dpi.
 
 ## Multi-pass and infrared
 
@@ -465,7 +494,7 @@ For Intel use `make intel` and `.build/intel/Emulsion.app`. For both architectur
 
 Emulsion runs `scanimage` with the `epson2` backend as a separate native process. The DMG and all app ZIPs include it. A source build without a bundled helper looks for a native Homebrew installation (`brew install sane-backends`). Infrared support varies by build.
 
-Extract the [matching scanner source archive](https://github.com/hoangperry/Emulsion/releases/download/v0.8.5/Emulsion-0.8.5-scanner-source.zip). It includes SANE Backends 1.4.0, libusb 1.0.30, their licenses and the [build script](config/build-scanner.sh). From the Emulsion repository, point the first argument at the directory containing both upstream archives.
+Extract the [matching scanner source archive](https://github.com/hoangperry/Emulsion/releases/download/v0.9.0/Emulsion-0.9.0-scanner-source.zip). It includes SANE Backends 1.4.0, libusb 1.0.30, their licenses and the [build script](config/build-scanner.sh). From the Emulsion repository, point the first argument at the directory containing both upstream archives.
 
 ```sh
 bash config/build-scanner.sh "/absolute/path/to/scanner-source" "$PWD/.build/scanner"

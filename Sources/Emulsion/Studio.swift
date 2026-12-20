@@ -70,6 +70,14 @@ enum ExportFormat: Sendable {
   var filmLabel = FilmLabel()
   var useFilmNumbers = false
   var proofRoll = ProofRoll()
+  var proofArchive = ProofArchive()
+  var resumeProof = false
+  let scanResume = ScanResumeStore()
+  var pendingFormat = FilmFormat.standard
+  var installedFormat = FilmFormat.standard
+  var filmFormat = FilmFormat.standard {
+    didSet { if oldValue != filmFormat { resetForFormat() } }
+  }
   var proofTitle = ""
   var frames: [Frame] = []
   var edits: [Adjust] = []
@@ -92,7 +100,8 @@ enum ExportFormat: Sendable {
   var previewClipped = false
   var boardDPI = 75
   var previewDPI = 75
-  var candidates: [CGRect] = []
+  var pinnedAreas: [CGRect] = []
+  var detectedAreas: [CGRect] = []
   var remembered = ScanArea.decode(
     UserDefaults.standard.array(forKey: ScanArea.key) as? [Double] ?? [])
   var elapsed = ""
@@ -186,53 +195,55 @@ enum ExportFormat: Sendable {
   func open() {
     let panel = NSOpenPanel()
     panel.allowedContentTypes = CameraImport.formats
-    if panel.runModal() == .OK, let url = panel.url { openWhenReady(url) }
+    let choice = FormatChoice(filmFormat)
+    panel.accessoryView = NSHostingView(rootView: ImportFormatPicker(choice: choice))
+    panel.isAccessoryViewDisclosed = true
+    if panel.runModal() == .OK, let url = panel.url { openWhenReady(url, format: choice.value) }
   }
   func load(
     _ url: URL, recipe: URL? = nil, cameraNegative: Bool = false, allowEdgeReading: Bool = true,
-    fullBorder: Bool = false
+    fullBorder: Bool = false, format: FilmFormat? = nil
   ) {
+    let selectedFormat = format ?? filmFormat
     start(tr("Đang tách khung", "Detecting frames")) {
+      let saved = if let recipe { try await Recipe.read(recipe) } else { nil as Recipe? }
       try await self.install(
         url, cameraNegative: cameraNegative, allowEdgeReading: allowEdgeReading,
-        fullBorder: fullBorder)
-      if let recipe { try await self.applyRecipe(recipe) }
+        fullBorder: fullBorder, format: saved?.format ?? selectedFormat)
+      if let saved { try await self.applyRecipe(saved) }
     }
   }
+
   func install(
     _ url: URL, cameraNegative: Bool = false, restoring: LibraryStrip? = nil,
-    allowEdgeReading: Bool = true, fullBorder: Bool = false
+    allowEdgeReading: Bool = true, fullBorder: Bool = false, format: FilmFormat? = nil
   ) async throws {
+    let selectedFormat = restoring.map { $0.format ?? .standard } ?? format ?? filmFormat
     let raw = CameraImport.isRaw(url)
     let camera = raw || (restoring?.cameraNegative ?? cameraNegative)
     let positive =
       !camera && ["jpg", "jpeg", "png", "heic", "heif"].contains(url.pathExtension.lowercased())
     let started = CFAbsoluteTimeGetCurrent()
     let roll = try await background {
-      let capture = try raw ? CameraImport.readRaw(url) : nil
-      let image = try capture?.image ?? RasterIO.read(url)
-      if positive {
-        return Strip(
-          image: image,
-          frames: [Frame(rect: CGRect(x: 0, y: 0, width: image.width, height: image.height))])
-      }
-      var strip = StripDetector.detect(image)
-      strip.rawFileDigest = capture?.digest
-      strip.balance = try FilmBalance.measure(strip)
-      return strip
+      try Self.readStrip(url, cameraNegative: camera, format: selectedFormat)
     }
     try Task.checkCancellation()
     let startingGrade = Adjust(
       negative: !positive, autoColor: positive ? nil : true,
-      fullBorder: !positive && fullBorder ? true : nil)
+      fullBorder: !positive && selectedFormat.is35mm && fullBorder ? true : nil)
     let initial = Array(repeating: startingGrade, count: roll.frames.count)
     let images = try await RenderPool.thumbnails(roll, frames: roll.frames, edits: initial)
     try Task.checkCancellation()
     let saved = try await restoring?.decoded(for: roll)
-    let display =
-      if let saved {
-        try await RenderPool.thumbnails(roll, frames: saved.frames, edits: saved.edits)
-      } else { images }
+    let display: [CGImage]
+    if let saved {
+      try RollBalance.validate(
+        saved.edits, source: url, cameraNegative: camera, format: selectedFormat,
+        label: saved.filmLabel ?? FilmLabel())
+      display = try await RenderPool.thumbnails(roll, frames: saved.frames, edits: saved.edits)
+    } else {
+      display = images
+    }
     try Task.checkCancellation()
     openMilliseconds = (CFAbsoluteTimeGetCurrent() - started) * 1000
     originalThumbs = images
@@ -244,7 +255,9 @@ enum ExportFormat: Sendable {
     source = url
     strip = roll
     self.cameraNegative = camera
-    self.allowEdgeReading = restoring?.allowEdgeReading ?? allowEdgeReading
+    installedFormat = selectedFormat
+    self.allowEdgeReading =
+      selectedFormat == .standard && (restoring?.allowEdgeReading ?? allowEdgeReading)
     filmLabel = saved?.filmLabel ?? FilmLabel()
     useFilmNumbers = restoring?.useFilmNumbers ?? false
     frames = saved?.frames ?? roll.frames

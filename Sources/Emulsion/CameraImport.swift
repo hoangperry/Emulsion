@@ -75,6 +75,24 @@ enum CameraImport {
 }
 
 extension Studio {
+  nonisolated static func readStrip(_ url: URL, cameraNegative: Bool, format: FilmFormat) throws
+    -> Strip
+  {
+    let capture = try CameraImport.isRaw(url) ? CameraImport.readRaw(url) : nil
+    let image = try capture?.image ?? RasterIO.read(url)
+    if capture == nil && !cameraNegative
+      && ["jpg", "jpeg", "png", "heic", "heif"].contains(url.pathExtension.lowercased())
+    {
+      return Strip(
+        image: image,
+        frames: [Frame(rect: CGRect(x: 0, y: 0, width: image.width, height: image.height))])
+    }
+    var strip = StripDetector.detect(image, format: format)
+    strip.rawFileDigest = capture?.digest
+    strip.balance = try FilmBalance.measure(strip)
+    return strip
+  }
+
   func openCamera() {
     let picker = NSOpenPanel()
     picker.allowedContentTypes = CameraImport.formats
@@ -82,8 +100,11 @@ extension Studio {
     picker.message = tr(
       "Ảnh chụp âm bản có nguồn sáng phía sau. Giữ lại viền phim nếu có.",
       "Choose a backlit camera capture of a negative. Include the film edges if visible.")
+    let choice = FormatChoice(filmFormat)
+    picker.accessoryView = NSHostingView(rootView: ImportFormatPicker(choice: choice))
+    picker.isAccessoryViewDisclosed = true
     if picker.runModal() == .OK, let url = picker.url {
-      openWhenReady(url, cameraNegative: true)
+      openWhenReady(url, cameraNegative: true, format: choice.value)
     }
   }
 
