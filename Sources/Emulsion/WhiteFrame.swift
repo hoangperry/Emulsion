@@ -10,7 +10,7 @@ enum WhiteFrame {
   static func dimensions(width: Int, height: Int) -> (width: Int, height: Int)? {
     guard width > 0, height > 0, width <= RasterIO.pixelLimit / height else { return nil }
     // Leave room for the rounded gate without covering the picture.
-    let pad = max(1, Int((26 * Double(min(width, height)) / shortSide).rounded()))
+    let pad = max(1, Int((30 * Double(min(width, height)) / shortSide).rounded()))
     let result = (width: width + pad * 2, height: height + pad * 2)
     return result.width <= RasterIO.pixelLimit / result.height ? result : nil
   }
@@ -44,79 +44,142 @@ enum WhiteFrame {
     return Raster(width: size.width, height: size.height, pixels: output, dpi: image.dpi)
   }
 
+  // The long edges trace the film opening. The two short sides have different
+  // recesses. Coordinates are normalized to the 3543 × 2397 lab examples.
   private struct Edge {
-    let distance: Double
-    let bleed: Double
+    let depth: Double
+    let shoulder: Double
+    let tint: RGB
+    let flecks: Double
+  }
+
+  private static func rail(_ u: Double, length: Int, scale: Double, side: Int) -> Edge {
+    let t = (u + 0.5) / Double(length)
+    let sample = u / scale
+    let end = side == 1 || side == 3
+    let wander = correlated(sample / 50, side) + correlated(sample / 15, side + 5) * 0.55
+    let roughness = correlated(sample / 3.7, side + 10) * 0.45
+    let contour: Double
+    let shoulder: Double
+    if side < 2 {
+      let arch = t - 0.48
+      let gate = end ? 12.7 + 3 * arch + 13 * arch * arch : 19.6 - 5 * t + 13 * arch * arch
+      contour = gate + wander * 1.45 + roughness + correlated(sample / 175, side + 15) * 1.8
+      shoulder = (end ? 8.3 : 9.3) + 1.4 * wander + correlated(sample / 140, side + 19) * 1.6
+    } else {
+      let left =
+        14.3 - 7 * t + 10.5 * smooth((t - 0.637) / 0.012)
+        + 5.2 * smooth((t - 0.72) / 0.14)
+      let right = 30.8 - 13.8 * min(t, 0.76)
+      let recess =
+        smooth((t - (end ? 0.34 : 0.354)) / 0.013)
+        * smooth(((end ? 0.661 : 0.649) - t) / 0.012)
+      let lip = end ? right : left
+      let center = end ? 17.0 - 4.3 * (t - 0.4) : 5.35
+      contour = lip + (center - lip) * recess + 0.4 * wander + 0.35 * roughness
+      shoulder = 2.5 + 2.7 * recess + wander * 0.7
+    }
+    let depth = min(29.4, max(4.4, contour))
+    let tone = correlated(sample / 90, side + 25) * 0.65 + correlated(sample / 12, side + 30) * 0.4
+    let tint = RGB(27, 61, 93) + RGB(20, 31, 43) * tone
+    let flecks = smooth(0.1 + 1.25 * correlated(sample / 22, side + 38))
+    return Edge(depth: depth, shoulder: min(depth - 1.5, shoulder), tint: tint, flecks: flecks)
   }
 
   private static func margin(
     _ image: Raster, x: Int, y: Int, pad: Int, scale: Double
   ) -> RGB {
-    let width = image.width + 2 * pad
-    let height = image.height + 2 * pad
-    let horizontal = edge(y, size: height, along: x, length: width, scale: scale)
-    let vertical = edge(x, size: width, along: y, length: height, scale: scale)
-    let dx = vertical.distance
-    let dy = horizontal.distance
-    let radius = 13.0
-    let d = max(dx, dy) < radius ? radius - hypot(radius - dx, radius - dy) : min(dx, dy)
-    let weight = smooth(0.5 + (dx - dy) / 12)
-    let bleed = vertical.bleed + (horizontal.bleed - vertical.bleed) * weight
-    // Reflect the last few samples into the extra space between crop and gate.
-    let ix = reflected(x - pad, extent: image.width)
-    let iy = reflected(y - pad, extent: image.height)
-    let i = (iy * image.width + ix) * 3
-    let scene =
-      RGB(
+    let portrait = image.height > image.width
+    let width = max(image.width, image.height) + 2 * pad
+    let height = min(image.width, image.height) + 2 * pad
+    let u = portrait ? width - 1 - y : x
+    let v = portrait ? x : y
+    let gate = opening(x: u, y: v, width: width, height: height, scale: scale)
+    let scene = extensionColor(image, x: x - pad, y: y - pad)
+    return transition(scene, gate: gate, x: u, y: v, scale: scale)
+  }
+
+  // Extend only the outer few samples. A full reflection doubles letters and
+  // architectural lines at the narrowest parts of the gate.
+  private static func extensionColor(_ image: Raster, x: Int, y: Int) -> RGB {
+    let ix = max(0, min(image.width - 1, x))
+    let iy = max(0, min(image.height - 1, y))
+    let distance = max(abs(ix - x), abs(iy - y))
+    let inset = Int(sqrt(Double(distance - 1)))
+    let cx = ix + (ix - x).signum() * inset
+    let cy = iy + (iy - y).signum() * inset
+    func sample(_ u: Int, _ v: Int) -> RGB {
+      let column = min(image.width - 1, max(0, u))
+      let row = min(image.height - 1, max(0, v))
+      let i = (row * image.width + column) * 3
+      return RGB(
         Double(image.pixels[i]), Double(image.pixels[i + 1]), Double(image.pixels[i + 2])) / 257
-    return transition(scene, d: d, bleed: bleed, scale: scale, grain: noise(x, y))
-  }
-
-  private static func reflected(_ position: Int, extent: Int) -> Int {
-    if position < 0 { return -1 - position }
-    return position < extent ? position : 2 * extent - 1 - position
-  }
-
-  // Distances are in pixels of a 3543 × 2397 scan. Opposite rails share a
-  // slight tilt. The carrier opens out in the middle of each short edge.
-  private static func edge(
-    _ position: Int, size: Int, along: Int, length: Int, scale: Double
-  ) -> Edge {
-    let offset = (Double(min(position, size - position - 1)) + 0.5) / scale
-    guard offset < 38 else { return Edge(distance: offset, bleed: 0) }
-    let near = position < size / 2
-    let long = length >= size
-    let t = (Double(along) + 0.5) / Double(length) - 0.5
-    let seed = (long ? 1 : 3) + (near ? 0 : 1)
-    let u = Double(along) / scale
-    let drift = correlated(u / 220, seed) * 1.25 + correlated(u / 31, seed + 4) * 0.8
-    let rough = correlated(u / 4, seed + 8) * 0.6 + noise(along, seed + 12) * 0.25
-    let baseline: Double
-    let bleed: Double
-    if long {
-      baseline = near ? 18.5 - 5 * t : 14 + 4 * t + 13 * t * t
-      bleed = 9.5 + drift * 0.65
-    } else {
-      let recess = smooth((0.142 - abs(t)) / 0.016)
-      baseline = (near ? 16.5 + 7 * t : 19.5 - 6 * t) - 6 * recess
-      bleed = 3.5 + 3 * recess + drift * 0.6
     }
-    let depth = min(21.5, max(9.5, baseline + drift + rough))
-    return Edge(distance: offset - depth, bleed: bleed)
+    let center = sample(cx, cy)
+    let neighbors =
+      sample(cx - inset, cy + 1) + sample(cx + inset, cy - 1)
+      + sample(cx - 1, cy - inset) + sample(cx + 1, cy + inset)
+    return center + (neighbors * 0.25 - center) * smooth(Double(distance) / 10)
   }
 
-  // Light through the gate washes out the dye on bright edges. The amber
-  // shoulder and its fine grain are most visible beside dense shadows.
+  private static func opening(x: Int, y: Int, width: Int, height: Int, scale: Double) -> Edge {
+    let dx = (Double(min(x, width - 1 - x)) + 0.5) / scale
+    let dy = (Double(min(y, height - 1 - y)) + 0.5) / scale
+    let right = x >= width / 2
+    let bottom = y >= height / 2
+    let horizontal = rail(Double(x), length: width, scale: scale, side: bottom ? 1 : 0)
+    let vertical = rail(Double(y), length: height, scale: scale, side: right ? 3 : 2)
+    let a = dx - vertical.depth
+    let b = dy - horizontal.depth
+    // The long rails curve into each short side independently. Taper the stain
+    // at corners rather than tracing a second concentric rounded rectangle.
+    let radiusX = right ? 32.0 : (bottom ? 11.0 : 22.0)
+    let radiusY = bottom ? 13.0 : 18.0
+    let arc = 1 - hypot(max(0, 1 - a / radiusX), max(0, 1 - b / radiusY))
+    let distance = min(a, b, arc * min(radiusX, radiusY))
+    let stain =
+      vertical.shoulder + (horizontal.shoulder - vertical.shoulder) * smooth(0.5 + (a - b) / 10)
+    let mix = smooth(0.5 + (a - b) / 14)
+    return Edge(
+      depth: distance,
+      shoulder: min(stain, min(dx, dy) - 1.2 - distance),
+      tint: vertical.tint + (horizontal.tint - vertical.tint) * mix,
+      flecks: horizontal.flecks * mix)
+  }
+
   private static func transition(
-    _ scene: RGB, d: Double, bleed: Double, scale: Double, grain: Double
+    _ scene: RGB, gate: Edge, x: Int, y: Int, scale: Double
   ) -> RGB {
     let footprint = max(1, 1 / scale)
-    let rim = smooth(0.5 + (d + bleed) / (1.6 + footprint))
-    let picture = smooth(0.5 + (d + grain * 0.7) / (0.46 * bleed + footprint))
+    let d = gate.depth
+    let grain = noise(x, y)
     let density = 1 - scene.y / 255
-    let stain = RGB(37, 80, 110) * (density * rim)
-    let margin = paper - stain + grain * (0.55 + 12 * rim * density)
-    return margin + (scene - margin) * picture
+    let clear = paper + grain * 0.85
+    let stainLimit = d + gate.shoulder
+    let rim = smooth(0.5 + (stainLimit + grain * 0.48) / (1.65 + footprint))
+    let inner = smooth(0.5 + (d + grain * 0.95) / (0.33 * gate.shoulder + footprint))
+    let mottling = noise(x / 3, y / 3) * 0.1 + noise(x, y + 7) * 0.11
+    let stain = gate.tint * ((1 + mottling) * density)
+    let ridge = max(0, 1 - abs(stainLimit - 0.7) / (1 + footprint))
+    let color = clear - stain * (1 + 0.61 * ridge) + grain * (20 * density)
+    let border = clear + (color - clear) * rim
+    let base = border + (scene - border) * inner
+    let detail = microstructure(x: x, y: y, gate: gate, scale: scale)
+    return base + detail * (density * rim)
+  }
+
+  private static func microstructure(x: Int, y: Int, gate: Edge, scale: Double) -> RGB {
+    let u = Double(x) / scale
+    let v = Double(y) / scale
+    let distance = gate.depth
+    // Fine interruptions along the emulsion edge fade below preview resolution.
+    let phase = cos(u * 2.12 + correlated(u / 27, 52) * 2)
+    let fleck = smooth((phase - 0.12) * 1.25) * gate.flecks * min(1, scale)
+    let spot = max(0, 1 - abs(distance + 1.65) / 2.1)
+    let fringe = max(0, 1 - abs(distance - 0.5) / 3.5)
+    let cast = correlated(u / 9, 55) + 0.3 * correlated(v / 7, 56)
+    let leak = RGB(38, -13, 15) * cast * fringe
+    return leak - RGB(repeating: 162 * spot * fleck)
   }
 
   private static func smooth(_ value: Double) -> Double {
