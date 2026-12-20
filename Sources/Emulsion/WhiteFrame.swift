@@ -51,6 +51,7 @@ enum WhiteFrame {
     let shoulder: Double
     let tint: RGB
     let flecks: Double
+    let diffusion: Double
   }
 
   private static func rail(_ u: Double, length: Int, scale: Double, side: Int) -> Edge {
@@ -81,9 +82,14 @@ enum WhiteFrame {
     }
     let depth = min(29.4, max(4.4, contour))
     let tone = correlated(sample / 90, side + 25) * 0.65 + correlated(sample / 12, side + 30) * 0.4
-    let tint = RGB(27, 61, 93) + RGB(20, 31, 43) * tone
-    let flecks = smooth(0.1 + 1.25 * correlated(sample / 22, side + 38))
-    return Edge(depth: depth, shoulder: min(depth - 1.5, shoulder), tint: tint, flecks: flecks)
+    let tint = RGB(30, 68, 100) + RGB(23, 39, 52) * tone
+    let flecks = smooth(1.32 * correlated(sample / 22, side + 38))
+    // In the Frontier scans the top fades into dark film more gradually
+    // than the bottom. The side rails and their recesses stay much sharper.
+    let diffusion = side < 2 ? (end ? 9.5 : 15.5) + 1.6 * wander : 1.6
+    return Edge(
+      depth: depth, shoulder: min(depth - 1.5, shoulder), tint: tint, flecks: flecks,
+      diffusion: diffusion)
   }
 
   private static func margin(
@@ -155,7 +161,8 @@ enum WhiteFrame {
       depth: distance,
       shoulder: min(shoulder, min(dx, dy) - 1.2 - distance),
       tint: vertical.tint + (horizontal.tint - vertical.tint) * mix,
-      flecks: horizontal.flecks * mix)
+      flecks: horizontal.flecks * mix,
+      diffusion: vertical.diffusion + (horizontal.diffusion - vertical.diffusion) * mix)
   }
 
   private static func transition(
@@ -164,15 +171,17 @@ enum WhiteFrame {
     let footprint = max(1, 1 / scale)
     let d = gate.depth
     let grain = noise(x, y)
-    let density = 1 - scene.y / 255
+    let shade = 1 - scene.y / 255
+    let density = shade * smooth(shade / 0.55)
     let clear = paper + grain * 0.85
     let stainLimit = d + gate.shoulder
     let rim = smooth(0.5 + (stainLimit + grain * 0.48) / (1.65 + footprint))
-    let inner = smooth(0.5 + (d + grain * 0.95) / (0.33 * gate.shoulder + footprint))
-    let mottling = noise(x / 3, y / 3) * 0.1 + noise(x, y + 7) * 0.11
+    let spread = gate.diffusion * (0.67 + 0.33 * shade)
+    let inner = smooth(0.5 + (d + grain * 0.63) / (spread + footprint))
+    let mottling = noise(x / 3, y / 3) * 0.12 + noise(x, y + 7) * 0.07
     let stain = gate.tint * ((1 + mottling) * density)
     let ridge = max(0, 1 - abs(stainLimit - 0.7) / (1 + footprint))
-    let color = clear - stain * (1 + 0.61 * ridge) + grain * (20 * density)
+    let color = clear - stain * (1 + 0.45 * ridge) + grain * (12 * density)
     let border = clear + (color - clear) * rim
     let base = border + (scene - border) * inner
     let detail = microstructure(x: x, y: y, gate: gate, scale: scale)
@@ -184,10 +193,10 @@ enum WhiteFrame {
     let v = Double(y) / scale
     let distance = gate.depth
     // Fine interruptions along the emulsion edge fade below preview resolution.
-    let phase = cos(u * 2.12 + correlated(u / 27, 52) * 2)
-    let fleck = smooth((phase - 0.12) * 1.25) * gate.flecks * min(1, scale)
-    let spot = max(0, 1 - abs(distance + 1.65) / 2.1)
-    let fringe = max(0, 1 - abs(distance - 0.5) / 3.5)
+    let phase = cos(u * 2.12 + correlated(u / 27, 52) * 2 + noise(x, 57) * 0.34)
+    let fleck = smooth((phase - 0.18) * 1.42) * gate.flecks * min(1, scale)
+    let spot = max(0, 1 - abs(distance + gate.diffusion * 0.27) / 1.95)
+    let fringe = max(0, 1 - abs(distance - 0.5) / 4.4)
     let cast = correlated(u / 9, 55) + 0.3 * correlated(v / 7, 56)
     let leak = RGB(38, -13, 15) * cast * fringe
     return leak - RGB(repeating: 162 * spot * fleck)
