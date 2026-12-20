@@ -133,16 +133,19 @@ enum WhiteFrame {
     let b = dy - horizontal.depth
     // The long rails curve into each short side independently. Taper the stain
     // at corners rather than tracing a second concentric rounded rectangle.
-    let radiusX = right ? 32.0 : (bottom ? 11.0 : 22.0)
+    let radiusX = right ? (bottom ? 42.0 : 35.0) : (bottom ? 11.0 : 22.0)
     let radiusY = bottom ? 13.0 : 18.0
     let arc = 1 - hypot(max(0, 1 - a / radiusX), max(0, 1 - b / radiusY))
     let distance = min(a, b, arc * min(radiusX, radiusY))
-    let stain =
-      vertical.shoulder + (horizontal.shoulder - vertical.shoulder) * smooth(0.5 + (a - b) / 10)
-    let mix = smooth(0.5 + (a - b) / 14)
+    let mix = smooth(0.5 + (a - b) / (right ? 36 : 22))
+    let stain = vertical.shoulder + (horizontal.shoulder - vertical.shoulder) * mix
+    // The bottom rail ends just before the short amber mark at the right.
+    // Vary its outer edge while the underlying picture follows the same arc.
+    let gap = right && bottom ? smooth((dx - 35) / 9) * smooth((61 - dx) / 10) : 0
+    let shoulder = stain + (0.7 - stain) * gap
     return Edge(
       depth: distance,
-      shoulder: min(stain, min(dx, dy) - 1.2 - distance),
+      shoulder: min(shoulder, min(dx, dy) - 1.2 - distance),
       tint: vertical.tint + (horizontal.tint - vertical.tint) * mix,
       flecks: horizontal.flecks * mix)
   }

@@ -96,7 +96,8 @@ struct WhiteFrameTests {
       (0..<wide.width).allSatisfy { x in
         let rotated = ((wide.width - 1 - x) * tall.width + y) * 3
         let source = (y * wide.width + x) * 3
-        return wide.pixels[source..<(source + 3)].elementsEqual(tall.pixels[rotated..<(rotated + 3)])
+        let original = wide.pixels[source..<(source + 3)]
+        return original.elementsEqual(tall.pixels[rotated..<(rotated + 3)])
       }
     }
     #expect(rotatesWithPrint)
