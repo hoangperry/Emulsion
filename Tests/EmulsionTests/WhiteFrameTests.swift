@@ -103,6 +103,46 @@ struct WhiteFrameTests {
     #expect(rotatesWithPrint)
   }
 
+  @Test func longEdgesSoftenAtDifferentRatesAndBrightGlassStaysNeutral() throws {
+    let width = 1750
+    let height = 1180
+    var pixels = [UInt16](repeating: 16 * 257, count: width * height * 3)
+    for row in 0..<height {
+      let end = (row + 1) * width * 3
+      let start = end - 500 * 3
+      pixels[start..<end] = ArraySlice(repeating: 203 * 257, count: end - start)
+    }
+    let input = Raster(width: width, height: height, pixels: pixels)
+    let output = try WhiteFrame.render(input)
+    try checkInterior(input, output)
+    let pad = (output.height - height) / 2
+    // At half size the dark upper rail spans more intermediate tones than
+    // the lower one. Use column medians so isolated specks do not set the width.
+    func transitionRows(bottom: Bool) -> Int {
+      let counts = (100..<1100).map { x in
+        (0..<pad).filter { offset in
+          let y = bottom ? output.height - 1 - offset : offset
+          let green = Int(output.pixels[(y * output.width + x) * 3 + 1]) / 257
+          return (55...150).contains(green)
+        }.count
+      }
+      return counts.sorted()[counts.count / 2]
+    }
+    let upper = transitionRows(bottom: false)
+    let lower = transitionRows(bottom: true)
+    #expect((3...5).contains(upper))
+    #expect((2...4).contains(lower))
+    #expect(upper > lower)
+    let chroma = (1350..<1700).map { x in
+      let i = (6 * output.width + x) * 3
+      let red = output.pixels[i]
+      let green = output.pixels[i + 1]
+      let blue = output.pixels[i + 2]
+      return (max(red, green, blue) - min(red, green, blue)) / 257
+    }
+    #expect(chroma.sorted()[chroma.count / 2] <= 8)
+  }
+
   @Test func filmTintVariesAlongTheRimAndFadesNearHighlights() throws {
     let width = 1750
     var pixels = [UInt16](repeating: 4000, count: width * 1180 * 3)
