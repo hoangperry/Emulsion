@@ -1,6 +1,13 @@
 import CoreGraphics
 import Foundation
 
+extension Adjust {
+  // Individual prints add the decorative border after color, detail and orientation.
+  func framed(_ image: Raster) throws -> Raster {
+    try whiteFrame == true ? WhiteFrame.render(image) : image
+  }
+}
+
 enum RenderPool {
   struct Preview: Sendable {
     let image: CGImage
@@ -11,9 +18,10 @@ enum RenderPool {
   ) async throws -> [CGImage] {
     try await render(strip, frames: frames, edits: edits, size: 210, measure: false).map(\.image)
   }
-  static func render(_ strip: Strip, frames: [Frame], edits: [Adjust], size: Int, measure: Bool)
-    async throws -> [Preview]
-  {
+  static func render(
+    _ strip: Strip, frames: [Frame], edits: [Adjust], size: Int, measure: Bool,
+    individualPhoto: Bool = false
+  ) async throws -> [Preview] {
     guard frames.count == edits.count else { throw CocoaError(.fileReadCorruptFile) }
     return try await withThrowingTaskGroup(of: (Int, Preview).self) { group in
       var result: [(Int, Preview)] = []
@@ -22,16 +30,14 @@ enum RenderPool {
           try Task.checkCancellation()
           let buffer = try ColorEngine.render(
             strip, frame: frames[i], adjust: edits[i], maxSide: size)
-          return (
-            i,
-            Preview(
-              image: try RasterIO.cgImage(buffer),
-              histogram: measure && i == 0
-                ? Histogram(
-                  buffer,
-                  area: FilmBorder(strip, frame: frames[i], edit: edits[i]).histogramArea(
-                    in: buffer, edit: edits[i])) : nil)
-          )
+          let histogram =
+            measure && i == 0
+            ? Histogram(
+              buffer,
+              area: FilmBorder(strip, frame: frames[i], edit: edits[i]).histogramArea(
+                in: buffer, edit: edits[i])) : nil
+          let photo = try individualPhoto ? edits[i].framed(buffer) : buffer
+          return (i, Preview(image: try RasterIO.cgImage(photo), histogram: histogram))
         }
       }
       let limit = min(7, frames.count)

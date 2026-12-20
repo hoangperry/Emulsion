@@ -15,7 +15,17 @@ extension Studio {
     let rotated = !adjust.turns.isMultiple(of: 2)
     let width = Int(rotated ? area.height : area.width)
     let height = Int(rotated ? area.width : area.height)
-    let size = "\(width) × \(height) px"
+    let size: String
+    if adjust.whiteFrame == true {
+      guard let framed = WhiteFrame.dimensions(width: width, height: height) else {
+        return tr(
+          "Ảnh có viền quá lớn. Hãy cắt bớt hoặc tắt viền trắng.",
+          "Framed photo too large. Crop the image or turn off the white frame.")
+      }
+      size = "\(framed.width) × \(framed.height) px"
+    } else {
+      size = "\(width) × \(height) px"
+    }
     guard let dpi = strip?.image.dpi else { return size }
     let x = Int((rotated ? dpi.y : dpi.x).rounded())
     let y = Int((rotated ? dpi.x : dpi.y).rounded())

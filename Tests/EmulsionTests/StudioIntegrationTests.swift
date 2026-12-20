@@ -37,9 +37,19 @@ struct StudioIntegrationTests {
     #expect(Scanner.hasInfrared("  --mode Lineart|Gray|Color|Infrared [Color]\n"))
     #expect(!Scanner.hasInfrared("--mode Lineart|Gray|Color [Color]\n --filter Infrared"))
     #expect(!Scanner.hasInfrared("--mode Color|InfraredFake"))
+    #expect(!Scanner.hasInfrared("--mode Color|Infrared [inactive]"))
+    #expect(
+      Scanner.probeArguments(.holder) == ["-d", "epson2:", "--source", "Transparency Unit", "-A"])
     let rect = CGRect(x: 4, y: 5, width: 15, height: 20)
-    let args = try Scanner.arguments(dpi: 2400, rect: rect, infrared: true)
+    let args = try Scanner.arguments(dpi: 2400, rect: rect, mount: .anr, infrared: true)
     #expect(args.contains("Infrared") && !args.contains("Color"))
+    #expect(!args.contains("--color-correction"))
+    let brightness = try #require(args.firstIndex(of: "--brightness"))
+    #expect(args[brightness + 1] == "-2")
+    #expect(args.contains("Transparency Unit"))
+    #expect(throws: Scanner.Failure.self) {
+      try Scanner.arguments(dpi: 2400, rect: rect, mount: .glass, infrared: true)
+    }
     #expect(throws: Scanner.Failure.self) {
       try Scanner.arguments(dpi: 75, rect: nil, preview: true, infrared: true)
     }
@@ -49,6 +59,25 @@ struct StudioIntegrationTests {
     #expect(ScanPair.alternate(0) == -1)
     #expect(ScanPair.alternate(-1) == 0)
     #expect(ScanPair.alternate(-2) == 0)
+  }
+
+  @Test func captureStepsKeepSeparateOriginalsAndIndependentIR() throws {
+    let folder = FileManager.default.temporaryDirectory
+    let job = ScanPair(folder: folder, mode: .combined, fullBorder: true)
+    let steps = job.steps(brightness: -1)
+    #expect(steps.map(\.brightness) == [-1, 0, 0])
+    #expect(steps.map(\.infrared) == [false, false, true])
+    let channel = try #require(job.infrared)
+    #expect(steps.map(\.url) == [job.first, job.second, channel])
+    #expect(Set(steps.map(\.url)).count == 3)
+    #expect(channel.lastPathComponent.hasSuffix("-IR.tif"))
+    #expect(job.fullBorder)
+    let single = ScanPair(folder: folder, mode: .infrared)
+    #expect(single.steps(brightness: -2).map(\.infrared) == [false, true])
+    #expect(single.steps(brightness: -2).map(\.brightness) == [-2, 0])
+    let rgb = ScanPair(folder: folder, mode: .merge)
+    #expect(rgb.steps(brightness: 0).map(\.brightness) == [0, -1])
+    #expect(rgb.steps(brightness: 0).allSatisfy { !$0.infrared })
   }
 
   @Test func loupeAccountsForLetterboxingAndEdges() {

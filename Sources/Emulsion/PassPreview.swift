@@ -6,6 +6,7 @@ struct PassSelection: Equatable, Sendable {
   let other: URL
   let mode: PassMode
   var settings = InfraredSettings()
+  var infrared: URL?
 }
 
 struct PassPreview: Sendable {
@@ -18,13 +19,23 @@ struct PassPreview: Sendable {
   let result: PassResult
   let original: Views
   let processed: Views
+  let merged: Views?
   let infrared: Views?
   let repairs: Views?
   let detailLabel: String
 
+  var firstRepair: CGPoint? {
+    guard let index = result.inspection?.repairs.first else { return nil }
+    let width = result.image.width
+    return CGPoint(
+      x: (CGFloat(index % width) + 0.5) / CGFloat(width),
+      y: (CGFloat(index / width) + 0.5) / CGFloat(result.image.height))
+  }
+
   init(_ selection: PassSelection) throws {
     let loaded = try PassProcessor.load(
-      selection.first, selection.other, mode: selection.mode, settings: selection.settings)
+      selection.first, selection.other, mode: selection.mode, settings: selection.settings,
+      infrared: selection.infrared)
     let source = loaded.original
     let pass = loaded.result
     let channel = loaded.infrared
@@ -50,6 +61,7 @@ struct PassPreview: Sendable {
         fit: RasterIO.cgImage(view(raster, bounds)), detail: RasterIO.cgImage(view(raster, area)))
     }
     original = try views(source)
+    merged = try loaded.merged.map(views)
     let fit = try view(pass.image, bounds)
     let detail = try view(pass.image, area)
     processed = try Views(fit: RasterIO.cgImage(fit), detail: RasterIO.cgImage(detail))

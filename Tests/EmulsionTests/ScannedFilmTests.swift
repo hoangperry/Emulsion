@@ -84,6 +84,16 @@ struct ScannedFilmTests {
       adjust: Adjust(exposure: 0.4, turns: 2, mirrored: true, fullBorder: true), maxSide: 0)
     let pixels = try #require(tile.image.dataProvider?.data)
     #expect(tile.dimensions == CGSize(width: 64, height: 60))
+    for y in [5, 54] {
+      #expect(expected.pixels[3 * (y * 64 + 1)] > 50000)
+    }
+    let small = try ColorEngine.render(
+      strip, frame: crops[1], adjust: Adjust(exposure: -1, fullBorder: true),
+      maxSide: 32, averageArea: true)
+    try #require(small.width == 32 && small.height == 30)
+    for y in [2, 27] {
+      #expect(small.pixels[3 * (y * 32 + 1)] > 50000)
+    }
     #expect(pixels as Data == expected.pixels.withUnsafeBytes { Data($0) })
     if full {
       let roll = try ProofRoll().adding(print, label: FilmLabel(first: 4), name: "Strip")

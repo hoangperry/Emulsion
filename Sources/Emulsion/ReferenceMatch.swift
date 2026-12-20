@@ -45,6 +45,7 @@ enum ReferenceMatch {
     result.turns = match.orientation % 4
     result.mirrored = match.orientation >= 4
     result.fullBorder = adjust.fullBorder
+    result.whiteFrame = adjust.whiteFrame
     result.dust = adjust.dust
     result.sharpness = adjust.sharpness
     result.radius = adjust.radius

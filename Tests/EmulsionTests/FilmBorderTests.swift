@@ -71,6 +71,17 @@ struct FilmBorderTests {
       guard
         full.width == Int(outer.width) && other.width == full.width && other.height == full.height
       else { continue }
+      for raster in [full, other] {
+        for u in [30, 320] {
+          let openings = (0..<8).filter { k in
+            let v = 24 + Int(47.5 * Double(k))
+            let center = horizontal ? u * raster.width + v : v * raster.width + u
+            let gap = center + (horizontal ? 17 : 17 * raster.width)
+            return raster.pixels[center * 3 + 1] > 50000 && raster.pixels[gap * 3 + 1] < 40000
+          }
+          #expect(openings.count == 8)
+        }
+      }
       for y in stride(from: 0, to: crop.height, by: 31) {
         let index =
           (y + Int(frame.rect.minY - outer.minY)) * full.width + Int(frame.rect.minX - outer.minX)
@@ -173,6 +184,16 @@ struct FilmBorderTests {
         crop.pixels[src..<(src + crop.width * 3)])
     }
     #expect(matches)
+    for x in [full.width * 9 / 100, full.width * 91 / 100] {
+      var length = 0
+      var holes = 0
+      for y in 0..<full.height {
+        let i = 3 * (y * full.width + x)
+        length = full.pixels[i..<(i + 3)].allSatisfy { $0 > 50000 } ? length + 1 : 0
+        if length == full.width / 40 { holes += 1 }
+      }
+      #expect(holes == 8)
+    }
     if let path = env["EMULSION_QA_DIR"] {
       let folder = URL(fileURLWithPath: path)
       try RasterIO.write(full, to: folder.appending(path: "FullBorder-04.jpg"))

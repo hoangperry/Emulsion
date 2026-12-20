@@ -39,7 +39,10 @@ struct SingleEdgeTests {
     let reading = try #require(result)
     let label = reading.suggestion(for: strip.frames, current: FilmLabel(first: 4))
 
-    #expect(label.stock == "KODAK PRO 100")
+    #expect(
+      label.stock == "KODAK PRO 100",
+      "Vision failed: \(reading.visionFailed), matches: \(reading.stockMatches), confidence: \(reading.stockConfidence)"
+    )
     #expect(label.first == 4)
     #expect(label.format == .full)
     #expect(label.dxCode == "96-15")

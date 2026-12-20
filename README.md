@@ -2,7 +2,7 @@
 
 Emulsion is a native macOS app for scanning 35 mm film with the **Epson Perfection V700 Photo (GT-X900)**. Scan a strip over USB or open an existing TIFF. Emulsion straightens the strip, detects frames, and converts color negatives to positives. Adjust each frame and export the whole strip as 16-bit TIFFs, JPEGs or both.
 
-**[Download Emulsion 0.7.0](https://github.com/hoangperry/Emulsion/releases/tag/v0.7.0)** for macOS 14 or later. Choose [Apple silicon (ARM64)](https://github.com/hoangperry/Emulsion/releases/download/v0.7.0/Emulsion-0.7.0-arm64.zip), [Intel](https://github.com/hoangperry/Emulsion/releases/download/v0.7.0/Emulsion-0.7.0-x86_64.zip) or [Universal](https://github.com/hoangperry/Emulsion/releases/download/v0.7.0/Emulsion-0.7.0-universal.zip). The builds run natively, use ad-hoc signatures and have no Apple notarization. [macOS may block the first launch](https://support.apple.com/en-us/102445).
+**[Download Emulsion 0.8.0](https://github.com/hoangperry/Emulsion/releases/tag/v0.8.0)** for macOS 14 or later. Choose [Apple silicon (ARM64)](https://github.com/hoangperry/Emulsion/releases/download/v0.8.0/Emulsion-0.8.0-arm64.zip), [Intel](https://github.com/hoangperry/Emulsion/releases/download/v0.8.0/Emulsion-0.8.0-x86_64.zip) or [Universal](https://github.com/hoangperry/Emulsion/releases/download/v0.8.0/Emulsion-0.8.0-universal.zip). The builds run natively, use ad-hoc signatures and have no Apple notarization. [macOS may block the first launch](https://support.apple.com/en-us/102445).
 
 ## From negative to contact sheet
 
@@ -80,11 +80,21 @@ On an **Intel Mac**, replace the last two commands with `make intel` and `open .
 
 ## Scan over USB
 
-Install `scanimage` using Homebrew for your Mac’s architecture. On Apple silicon, use ARM Homebrew in `/opt/homebrew`.
+**Release builds include a native USB helper.** Emulsion runs `scanimage` as a separate process with the `epson2` backend. No Homebrew installation is needed for these builds. If you build from source without the helper, Emulsion looks for a native `brew install sane-backends` installation. Some builds omit infrared capture.
+
+<details>
+<summary>Build the bundled scanner helper from source</summary>
+
+Extract the [matching scanner source archive](https://github.com/hoangperry/Emulsion/releases/download/v0.8.0/Emulsion-0.8.0-scanner-source.zip). It includes SANE Backends 1.4.0, libusb 1.0.30, their licenses and the [build script](config/build-scanner.sh). From the Emulsion repository, point the first argument at the directory containing both upstream archives.
 
 ```sh
-brew install sane-backends
+bash config/build-scanner.sh "/absolute/path/to/scanner-source" "$PWD/.build/scanner"
+make arm64 SCANNER_DIR=.build/scanner
 ```
+
+Substitute `intel` or `universal` for `arm64` as needed. The script checks both archives, enables the infrared mode in `epson2` and builds both architectures offline. The helper stores the IR channel as a grayscale image. Emulsion requests 16 bits per sample.
+
+</details>
 
 Open *Scan Film* and choose the mount before previewing. For film raised above the scanner bed under loose anti-Newton ring (ANR) glass, [start with *ANR · TU*](#raised-anr-glass-tests). Center the film and check both ends in the narrower preview.
 
@@ -107,7 +117,7 @@ Open *Scan Film* and choose the mount before previewing. For film raised above t
 2. In **Scan Film**, center the selection on the picture and enable **Include 35 mm film edges**. Emulsion allows 38 mm across the strip to fit the film and a small margin. Check the highlighted area and any clipping warning before a single scan, batch or paired capture. With a tilted strip, neighboring scan rectangles may overlap slightly to retain all four corners.
 3. For an existing negative TIFF, choose **Film Conversion → Keep Full Film Border**. Use **Sync** to copy that choice to checked frames. When both rows are detected, Emulsion renders the film edges and measures exposure, color and detail inside the picture. The histogram also excludes the rails. If detection is uncertain, the app keeps the current crop, samples its center and shows a warning. Include the edges in the crop in that case.
 
-**Scanned edges** in Contact Sheet works independently of individual exports. This positive uses the real frame numbers and DX markings. The clear holes turn dark during inversion.
+**Scanned edges** in Contact Sheet works independently of individual exports. On a positive, Emulsion uses the light transmitted through the actual perforations to keep them visible against the dark film base. The frame numbers and DX markings below come from the scan.
 
 [![Positive print with the original Kodak lettering and perforations](examples/full-border.jpg)](examples/full-border.jpg)
 
@@ -137,11 +147,19 @@ On the saved [raised ANR sweep](#focus-on-raised-film), the automatic check kept
 
 ### Merge two scans or clean with infrared
 
-Use **Scan Pair → Two Brightness Levels** for two passes of the same area with different driver brightness values. Both TIFFs are kept. A brightness change may be digital, so extra dynamic range is not guaranteed. **Tools → Merge Scans / IR Cleaning** also accepts saved pairs of same-size 16-bit RGB TIFFs. Emulsion checks alignment and shows the changed pixels before you save a new TIFF. Keep the film stationary between passes.
+In **Scan Film**, preview the film, select a small area and open **Multi-Pass…**. Keep the film stationary until the last pass finishes. Each completed pass stays in the folder you chose, even if you cancel a later pass.
 
-Select **Infrared Clean** and pair the original RGB TIFF with an aligned 8- or 16-bit grayscale infrared TIFF of the same dimensions. Inspect **IR Channel** and **Repairs** before saving. Adjust **Sensitivity** to Low, Normal or High. **Protect film edges** is on by default. It limits repairs to the detected exposures or, when boundaries are uncertain, to the middle two thirds of each axis. The dimmed area in the repair preview is protected. Use film that transmits infrared. Conventional silver-based B&W negatives are unsuitable.
+| Capture mode | Files saved | When to use it |
+| --- | --- | --- |
+| **Two Brightness Levels** | A and B | Check whether a second RGB scan can recover clipped channel samples. |
+| **RGB + IR** | A and IR | Inspect dust on infrared-transparent film. |
+| **2 RGB + IR** | A, B and IR | Align and merge both RGB scans, then clean the merged image using the IR channel. |
 
-**RGB + IR** checks the driver before capture. The native `epson2` backend on our GT-X900 reported only Lineart, Gray and Color. Use a separately acquired IR file with this setup.
+**Infrared capture is experimental.** Use *ANR · TU* or *V850 Holder* and film that transmits infrared. Conventional silver-based black-and-white negatives are unsuitable. Emulsion checks for an active infrared mode before starting an RGB pass. The IR pass uses brightness −2 independently of the RGB levels. Driver brightness can be a digital adjustment. Changing it does not guarantee different optical exposure times or an increase in dynamic range.
+
+**Working from saved files?** Open **Tools → Merge Scans / IR Cleaning…** and select *Merge*, *IR Clean* or *Merge + IR*. Use same-size 16-bit RGB TIFFs, including scans made at different exposures if available. Emulsion searches for translations of up to 24 px per axis between RGB scans. Supply an 8- or 16-bit grayscale IR TIFF already aligned to the first RGB scan, with the same dimensions.
+
+**Inspect before saving.** Compare *Original*, *Merged* and *Result* in combined mode. In *Repairs*, magenta marks changed pixels. Click the ring to zoom to the first repair. Check *IR Channel* and adjust *Sensitivity* if needed. *Protect film edges* limits repairs to detected exposures or, when boundaries are uncertain, the middle two thirds of each axis. Dimmed areas are protected. Save a new 16-bit RGB TIFF to preserve the originals.
 
 ## Edit and export
 
@@ -159,11 +177,19 @@ Press **⌘1** for the Light Table, **⌘2** for Image, **⌘3** for Color, **�
 6. **Save the strip.** Press **⌘S** to save frame boundaries, edits and export selections as a JSON recipe. To resume, open the original TIFF and choose *Recipe → Load from JSON…*.
 7. **Export.** Use *Full Frames Only* to skip incomplete frames, then *Export → Selected (n) · TIFF + JPEG* to get both files in a single pass. For a single format, choose 16-bit TIFF or JPEG for the current frame, selection or entire strip. Full-size exports retain valid source DPI.
 
+### Add a white frame to individual photos
+
+In **Image (⌘2) → Film Conversion**, turn on **SP-3000 White Frame**. Click **Sync** to copy the choice to the checked photos. The setting starts off and is saved in the strip recipe. The preview and individual JPEG and TIFF exports gain a narrow white edge. The source file, color measurements and contact sheets stay unchanged.
+
+The simulation follows the slightly tilted edges, shallow side notches and warm transition observed on three SP-3000 scans. Correlated variations in width and fine grain give the edge texture. Repeated exports use the same pattern. The border sits outside the crop, so the dimensions grow and the original graded pixels are preserved before JPEG compression.
+
+[![V700 positive with an optional simulated white frame](examples/white-frame.jpg)](examples/white-frame.jpg)
+
 ### Reuse a look or make a contact sheet
 
 **To reuse adjustments on another strip**, open *Profiles → Film Presets…*. Start from *Current Edit*, try *Neutral*, *Soft Sun*, *Vivid* or *Monochrome*, or choose *Import JSON…*. Check *Film input* and the before-and-after preview, then apply to *Current Frame* or *Selected*. Each frame keeps its crop, orientation and film base sample. Use *Export New JSON…* to save the preset under a new filename. Load strip recipes through *Recipe* and reusable presets through *Profiles*.
 
-**To print a roll**, press **⌘P** or choose *Profiles → Contact Sheet…*. Choose *All* or *Selected* and enter a title. *Filmstrip* keeps a consistent scale from row to row, with a shorter strip at the end when needed. Reconstructed borders use softly printed edge markings. *Classic* arranges the photos with captions.
+**To print a roll**, press **⌘P** or choose *Profiles → Contact Sheet…*. Choose *All* or *Selected* and enter a title. *Filmstrip* keeps a consistent scale from row to row, with a shorter strip at the end when needed. The simulated full-frame strip uses a 1.3 mm gap between exposures, based on the five-frame scan above. Its edge markings are printed softly. *Classic* arranges the photos with captions.
 
 - **Fit scans** sizes the page to the chosen frames. **Full roll · 40** reserves places for full frames 1–40. For half frames, choose *Fit scans*. Set *First frame* to the number on the first exposure of the strip, even when you select only part of it. Ascending starts at the top left with 1. Descending starts there with 40. If any selected number falls outside the roll, change the starting number or use *Fit scans*.
 - **Positive** keeps negative scans in strip orientation in both *Fit scans* and *Full roll*. The sheet ignores 90° edits made to individual photos. Choose *Rotate photos 180°* to turn the pictures without changing their order or numbering. Individual image exports retain your edits.
@@ -406,13 +432,15 @@ On an M4 Pro, Emulsion 0.2 straightened the strip, detected frames, and correcte
 
 Run `make test` for the test suite and code coverage. Tests that require private scans are skipped when those files are unavailable. Install SwiftLint with `brew install swiftlint`, then run `make lint` to check formatting and style. See the [Makefile](Makefile) for all build targets.
 
-Emulsion 0.7.0 passed **237 tests in 29 suites** on Apple silicon with the scan fixtures available. Line coverage in `Sources/Emulsion` was 86.4% (14,390 of 16,647). Lint reported no violations. All three bundles passed architecture and ad-hoc signature checks. The Intel build was cross-compiled and still needs testing on Intel hardware.
+Emulsion 0.8.0 passed **257 tests in 32 suites** on Apple silicon with the scan fixtures available. Line coverage in `Sources/Emulsion` was 86.93% (14,894 of 17,134). Lint reported no violations. All three bundles passed architecture and ad-hoc signature checks. The Intel build was cross-compiled and still needs testing on Intel hardware.
 
 We replayed three saved V700 previews at 75 and 150 dpi. Each produced six regions. The last region was partial on both loose-glass scans and complete on the V850 holder scan. On the 2,400 dpi strip, the edge reader identified **KODAK PRO 100**, DX **96-15**, reversed order and a starting frame of **04**. Nine valid barcodes and four matching frame numbers supported the reading. Two repeat scans of the same area aligned within one pixel, with no clipped samples to recover.
 
 We also captured a live 150 dpi preview and a 2,400 dpi 48-bit RGB TIFF of frame 4 using native ARM64 `scanimage`. Emulsion read **KODAK PRO 100** and DX **96-15** from that single negative. Auto Color rendered 3,296 × 3,591 pixels with the film edges and 2,194 × 3,389 without. All **7,435,466** overlapping picture pixels matched across all three channels before JPEG encoding.
 
-Selected-area rescans through the app, calibration sweeps and paired capture still need end-to-end V700 checks. IR repair tests used synthetic defects. Camera import was tested with JPEG. A real camera RAW capture remains to be checked.
+**Live multi-pass test on the GT-X900.** A native ARM64 test harness ran the app’s capture and processing code with the bundled helper on a 16 × 16 mm café crop at 2,400 dpi (*ANR · TU*, focus 89). RGB A at −1 took 46.3 s, RGB B at 0 took 45.9 s and IR at −2 took 64.1 s. All three TIFFs measured 1,512 × 1,512 pixels at 16 bits per channel. RGB alignment measured (0, 0) px. No clipped RGB samples needed replacement. Normal sensitivity with edge protection changed 15 pixels. This counts pixels, not individual dust particles.
+
+In a separate IR exposure check on the same area, 97.18% of IR samples clipped at default brightness and none clipped at −2. A previous three-file test repaired 12 pixels. These observations are specific to this scanner and film. The full interactive scan workflow, live calibration sweeps and real camera RAW import still need verification.
 
 On the five 2,400 dpi scans above, splitting frames 4–8 into groups of three and two produced the same sheet as adding all five together for Auto, Manual and Negative. All ten full-resolution Auto and Manual JPEGs retained their original pixels and DPI when exported by film number. Fitting the scanned edges to the page corrected up to 1.54% of aspect ratio distortion in the previous full-roll layout.
 

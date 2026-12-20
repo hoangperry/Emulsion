@@ -21,6 +21,7 @@
 !/config/
 /config/*
 !/config/swiftlint.yml
+!/config/build-scanner.sh
 !/examples/
 /examples/*
 !/examples/Frontier.adoc
@@ -50,6 +51,7 @@
 !/examples/full-roll.jpg
 !/examples/film-base.jpg
 !/examples/full-border.jpg
+!/examples/white-frame.jpg
 !/examples/calibration.png
 !/examples/preview-sheet.png
 !/examples/quality.png

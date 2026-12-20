@@ -34,7 +34,7 @@ extension ContactSheet {
       if film {
         let adjacent = position + (label.descending ? 1 : -1)
         let previous = places.firstIndex(of: adjacent).flatMap { i in
-          layout.slots[adjacent].minY == layout.slots[position].minY ? tiles[i].number : nil
+          abs(layout.slots[adjacent].midY - layout.slots[position].midY) < 1 ? tiles[i].number : nil
         }
         try page.edgeMark(
           tile, previous: previous, cell: layout.filmCell(at: position),

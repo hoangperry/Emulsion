@@ -46,7 +46,8 @@ struct FilmProfile: Equatable, Sendable {
         turns: local.turns, mirrored: local.mirrored, negative: negative, dust: dust,
         monochrome: monochrome, blackPoint: blackPoint, whitePoint: whitePoint,
         midtone: midtone, sharpness: sharpness, radius: radius, filmBase: local.filmBase,
-        autoColor: autoColor, grainAware: grainAware, fullBorder: local.fullBorder)
+        autoColor: autoColor, grainAware: grainAware, fullBorder: local.fullBorder,
+        whiteFrame: local.whiteFrame)
     }
   }
 

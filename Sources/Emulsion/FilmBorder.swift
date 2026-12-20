@@ -4,6 +4,7 @@ import Foundation
 struct FilmBorder: Sendable {
   let output: CGRect
   let sample: CGRect
+  let aperture: CGRect?
   let verified: Bool
   let isolateBalance: Bool
 
@@ -13,6 +14,7 @@ struct FilmBorder: Sendable {
     guard edit.fullBorder == true, !crop.isEmpty else {
       output = crop
       sample = crop
+      aperture = nil
       verified = false
       isolateBalance = false
       return
@@ -24,6 +26,7 @@ struct FilmBorder: Sendable {
     {
       output = box.integral.intersection(bounds)
       sample = aperture.rect.integral.intersection(crop)
+      self.aperture = aperture.rect.integral
       verified = true
       isolateBalance = false
     } else {
@@ -31,6 +34,7 @@ struct FilmBorder: Sendable {
       // pixel of the crop but keep any open perforations out of both fits.
       output = crop
       sample = crop.insetBy(dx: floor(crop.width * 0.22), dy: floor(crop.height * 0.22))
+      aperture = nil
       verified = false
       isolateBalance = true
     }
@@ -48,6 +52,39 @@ struct FilmBorder: Sendable {
     }
     if edit.mirrored { rect.origin.x = 1 - rect.maxX }
     return rect.applying(.init(scaleX: CGFloat(image.width), y: CGFloat(image.height)))
+  }
+}
+
+/// Let light through clear stock openings on positive prints. Work in scanner
+/// coordinates before rotation, independent of the edited crop or print grade.
+struct FilmOpenings {
+  private let horizontal: Bool
+  private let picture: Range<Int>
+
+  init?(_ strip: Strip, border: FilmBorder, preview: CGRect?) {
+    guard let aperture = preview ?? border.aperture else { return nil }
+    let area = border.output
+    if preview != nil {
+      horizontal = aperture.height / area.height < aperture.width / area.width
+    } else {
+      horizontal = strip.singleHorizontal ?? (strip.image.width > strip.image.height)
+    }
+    picture =
+      horizontal
+      ? Int(aperture.minY)..<Int(aperture.maxY)
+      : Int(aperture.minX)..<Int(aperture.maxX)
+  }
+
+  func isRail(_ x: Int, _ y: Int) -> Bool {
+    !picture.contains(horizontal ? y : x)
+  }
+
+  // The orange mask can clip red. Both remaining channels must transmit
+  // light, with a soft transition across the scanner's blurred hole edges.
+  static func light(_ image: Raster, at i: Int) -> Double {
+    let clear = min(image.pixels[i + 1], image.pixels[i + 2])
+    let t = min(1, max(0, (Double(clear) - 42500) / 8500))
+    return t * t * (3 - 2 * t)
   }
 }
 

@@ -2,15 +2,16 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 private enum PassLayer {
-  case original, result, infrared, repairs
+  case original, merged, result, infrared, repairs
 
   static func initial(for mode: PassMode) -> Self {
-    mode == .infrared ? .repairs : .result
+    mode.usesInfrared ? .repairs : .result
   }
 
   var title: String {
     switch self {
     case .original: tr("Bản gốc", "Original")
+    case .merged: tr("Đã ghép", "Merged")
     case .result: tr("Kết quả", "Result")
     case .infrared: tr("Kênh IR", "IR Channel")
     case .repairs: tr("Vùng sửa", "Repairs")
@@ -20,6 +21,7 @@ private enum PassLayer {
   func views(_ proof: PassPreview) -> PassPreview.Views {
     switch self {
     case .original: proof.original
+    case .merged: proof.merged ?? proof.processed
     case .result: proof.processed
     case .infrared: proof.infrared ?? proof.processed
     case .repairs: proof.repairs ?? proof.processed
@@ -45,25 +47,28 @@ struct PassPanel: View {
 
   init(
     studio: Studio, first: URL? = nil, second: URL? = nil, mode: PassMode = .merge,
-    fullBorder: Bool = false
+    fullBorder: Bool = false, infrared: URL? = nil
   ) {
     self.studio = studio
     fullBorderSource = fullBorder ? first : nil
     _mode = State(initialValue: mode)
     _layer = State(initialValue: PassLayer.initial(for: mode))
     _first = State(initialValue: first)
-    _second = State(initialValue: mode == .merge ? second : nil)
-    _infrared = State(initialValue: mode == .infrared ? second : nil)
+    _second = State(initialValue: mode.mergesRGB ? second : nil)
+    _infrared = State(initialValue: mode == .infrared ? second : infrared)
   }
 
   private var selection: PassSelection? {
-    guard let first, let other = mode == .merge ? second : infrared else { return nil }
+    guard let first, let other = mode.mergesRGB ? second : infrared,
+      mode != .combined || infrared != nil
+    else { return nil }
     return PassSelection(
-      first: first, other: other, mode: mode, settings: cleaning ? settings : .init())
+      first: first, other: other, mode: mode, settings: cleaning ? settings : .init(),
+      infrared: mode == .combined ? infrared : nil)
   }
 
   private var active: PassPreview? { preview?.selection == selection ? preview : nil }
-  private var cleaning: Bool { mode == .infrared }
+  private var cleaning: Bool { mode.usesInfrared }
 
   var body: some View {
     let request = selection
@@ -87,7 +92,7 @@ struct PassPanel: View {
         }.frame(width: 322)
       }
     }
-    .frame(width: 920, height: 596)
+    .frame(width: 920, height: 640)
     .background(Color(red: 0.138, green: 0.14, blue: 0.148))
     .preferredColorScheme(.dark).tint(.gray)
     .disabled(saving).interactiveDismissDisabled(saving)
@@ -109,18 +114,25 @@ struct PassPanel: View {
         HStack(spacing: 12) {
           Picker(tr("So sánh", "Compare"), selection: $layer) {
             Text(PassLayer.original.title).tag(PassLayer.original)
+            if mode == .combined { Text(PassLayer.merged.title).tag(PassLayer.merged) }
             Text(PassLayer.result.title).tag(PassLayer.result)
             if cleaning {
               Text(PassLayer.infrared.title).tag(PassLayer.infrared)
               Text(PassLayer.repairs.title).tag(PassLayer.repairs)
             }
-          }.labelsHidden().pickerStyle(.segmented).frame(width: cleaning ? 392 : 194)
+          }.labelsHidden().pickerStyle(.segmented).frame(
+            width: mode == .combined ? 452 : cleaning ? 392 : 194)
           Spacer()
           Toggle(tr("Chi tiết", "Detail"), isOn: $detail).toggleStyle(.button)
         }
         let image = layer.views(active)
         picture(detail ? image.detail : image.fit)
           .accessibilityLabel(layer.title)
+          .overlay {
+            if !detail, layer == .repairs, let point = active.firstRepair {
+              repairTarget(point)
+            }
+          }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         HStack {
           Text(detail ? active.detailLabel : tr("Toàn bộ bản quét", "Full scan"))
@@ -138,38 +150,42 @@ struct PassPanel: View {
         }.font(.caption).foregroundStyle(.secondary)
       }.padding(20)
     } else if selection != nil && failure == nil {
-      ProgressView(
-        cleaning
-          ? tr("Đang dò bụi bằng IR", "Detecting IR defects")
-          : tr("Đang căn và ghép", "Aligning and merging"))
+      ProgressView(progressText)
     } else {
       VStack(spacing: 12) {
         Image(systemName: failure == nil ? "photo.stack" : "exclamationmark.triangle")
           .font(.largeTitle).foregroundStyle(amber)
-        Text(failure ?? tr("Chọn hai tệp TIFF để xem kết quả.", "Select two TIFFs to preview."))
-          .multilineTextAlignment(.center).frame(maxWidth: 360)
+        Text(
+          failure
+            ?? (mode == .combined
+              ? tr("Chọn hai bản RGB và một kênh IR.", "Select two RGB scans and one IR channel.")
+              : tr("Chọn hai tệp TIFF để xem kết quả.", "Select two TIFFs to preview."))
+        )
+        .multilineTextAlignment(.center).frame(maxWidth: 360)
       }
     }
   }
 
   private var controls: some View {
-    VStack(alignment: .leading, spacing: cleaning ? 10 : 15) {
+    VStack(alignment: .leading, spacing: cleaning ? 8 : 15) {
       Picker(tr("Chế độ", "Mode"), selection: $mode) {
-        Text(tr("Ghép hai lần quét", "Merge Passes")).tag(PassMode.merge)
-        Text(tr("Khử bụi IR", "Infrared Clean")).tag(PassMode.infrared)
+        Text(tr("Ghép", "Merge")).tag(PassMode.merge)
+        Text(tr("Khử bụi IR", "IR Clean")).tag(PassMode.infrared)
+        Text(tr("Ghép + IR", "Merge + IR")).tag(PassMode.combined)
       }.labelsHidden().pickerStyle(.segmented)
       fileField(tr("Bản gốc · RGB 16 bit", "Original · 16-bit RGB"), $first)
-      if cleaning {
-        fileField(tr("Kênh hồng ngoại · Xám 8/16 bit", "Infrared · 8/16-bit gray"), $infrared)
-      } else {
+      if mode.mergesRGB {
         fileField(tr("Lần quét 2 · RGB 16 bit", "Second pass · 16-bit RGB"), $second)
       }
+      if cleaning {
+        fileField(tr("Kênh hồng ngoại · Xám 8/16 bit", "Infrared · 8/16-bit gray"), $infrared)
+      }
       Divider()
-      if cleaning { infraredControls }
       if let active {
         Text(active.result.summary).monospacedDigit()
           .foregroundStyle(amber).fixedSize(horizontal: false, vertical: true)
       }
+      if cleaning { infraredControls }
       Text(instructions).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }.font(.callout)
   }
@@ -207,7 +223,21 @@ struct PassPanel: View {
     }.fixedSize(horizontal: false, vertical: true)
   }
 
+  private var progressText: String {
+    switch mode {
+    case .combined: tr("Đang ghép RGB và dò bụi", "Merging RGB and checking for dust")
+    case .infrared: tr("Đang dò bụi bằng IR", "Detecting IR defects")
+    case .merge: tr("Đang căn và ghép", "Aligning and merging")
+    }
+  }
+
   private var instructions: String {
+    if mode == .combined {
+      return tr(
+        "IR phải khớp bản gốc. Kiểm tra Vùng sửa trước khi lưu. Tránh phim đen trắng chứa bạc.",
+        "Align IR to the original. Check Repairs before saving. Avoid silver-based B&W film."
+      )
+    }
     if cleaning {
       return tr(
         """
@@ -297,7 +327,7 @@ extension PassPanel {
           systemImage: "square.and.arrow.down"
         ).frame(maxWidth: .infinity)
       }.buttonStyle(.borderedProminent).tint(amber).controlSize(.large)
-        .disabled(active == nil || (cleaning && active?.result.count == 0))
+        .disabled(active?.result.canSave != true)
     }
   }
 
@@ -321,7 +351,7 @@ extension PassPanel {
     let panel = NSSavePanel()
     panel.allowedContentTypes = [.tiff]
     let base = active.selection.first.deletingPathExtension().lastPathComponent
-    panel.nameFieldStringValue = base + (cleaning ? "-IR.tif" : "-Merged.tif")
+    panel.nameFieldStringValue = base + mode.suffix
     panel.message = tr("Chọn tên tệp mới.", "Choose a new filename.")
     guard panel.runModal() == .OK, let file = panel.url else { return }
     failure = nil
@@ -337,6 +367,23 @@ extension PassPanel {
       } catch {
         failure = error.localizedDescription
       }
+    }
+  }
+}
+
+extension PassPanel {
+  private func repairTarget(_ point: CGPoint) -> some View {
+    GeometryReader { proxy in
+      let label = tr("Phóng to điểm sửa đầu tiên", "Zoom to first repair")
+      Button {
+        detail = true
+      } label: {
+        Circle().stroke(.white, lineWidth: 1)
+          .background(Circle().stroke(.black.opacity(0.75), lineWidth: 3))
+          .frame(width: 20, height: 20).padding(4).contentShape(Circle())
+      }
+      .buttonStyle(.plain).help(label).accessibilityLabel(label)
+      .position(x: proxy.size.width * point.x, y: proxy.size.height * point.y)
     }
   }
 }

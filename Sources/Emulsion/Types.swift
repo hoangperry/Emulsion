@@ -80,6 +80,7 @@ struct Adjust: Sendable, Equatable, Codable {
   var autoColor: Bool?
   var grainAware: Bool?
   var fullBorder: Bool?
+  var whiteFrame: Bool?
 
   var usesStripBalance: Bool { negative && !monochrome && autoColor == true }
 
@@ -87,7 +88,7 @@ struct Adjust: Sendable, Equatable, Codable {
     Adjust(
       gamma: gamma, turns: turns, mirrored: mirrored, dust: dust,
       sharpness: sharpness, radius: radius, filmBase: filmBase, autoColor: true,
-      grainAware: grainAware, fullBorder: fullBorder)
+      grainAware: grainAware, fullBorder: fullBorder, whiteFrame: whiteFrame)
   }
 
   var isValid: Bool {

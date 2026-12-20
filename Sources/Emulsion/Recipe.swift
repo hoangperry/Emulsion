@@ -115,6 +115,7 @@ extension Studio {
       value.turns = previous.turns
       value.mirrored = previous.mirrored
       value.fullBorder = previous.fullBorder
+      value.whiteFrame = previous.whiteFrame
       return value
     }
     let images = try await RenderPool.thumbnails(strip, frames: frames, edits: values)
@@ -122,6 +123,15 @@ extension Studio {
     edits = values
     thumbs = images.map { $0 }
     resetComparison()
+  }
+
+  func syncWhiteFrames() {
+    let selection = selectedIndices
+    guard selection.allSatisfy(edits.indices.contains) else { return }
+    let enabled = adjust.whiteFrame
+    var updated = edits
+    for i in selection { updated[i].whiteFrame = enabled }
+    edits = updated
   }
 
   func addFrame(_ rect: CGRect) {

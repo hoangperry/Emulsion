@@ -2,12 +2,6 @@ import Foundation
 
 private typealias RGB = SIMD3<Double>
 
-private func mappedRGB(_ image: Raster, _ table: [[Double]], at i: Int) -> RGB {
-  RGB(
-    table[0][Int(image.pixels[i])], table[1][Int(image.pixels[i + 1])],
-    table[2][Int(image.pixels[i + 2])])
-}
-
 enum ColorEngine {
   private static let white = 65535.0
 
@@ -32,27 +26,29 @@ enum ColorEngine {
     let rotation = (adjust.turns % 4 + 4) % 4
     let width = rotation % 2 == 0 ? w : h
     let height = rotation % 2 == 0 ? h : w
-    let source =
-      geometry.isolateBalance
-      ? Strip(image: image, frames: [Frame(rect: sample)]) : strip
-    let table = try conversionTable(source, area: sample, adjust: adjust)
+    let table = try conversionTable(strip, area: sample, adjust: adjust, border: geometry)
     let grade = Grade(adjust)
     let levels = levelTable(adjust)
     var output = [UInt16](repeating: 0, count: w * h * 3)
-    let sampler = averageArea && scale < 1 ? AreaSampler(area: area, width: w, height: h) : nil
+    let average = averageArea && scale < 1 ? AreaSampler(area: area, width: w, height: h) : nil
+    let openings =
+      adjust.negative
+      ? FilmOpenings(strip, border: geometry, preview: sampleArea == nil ? nil : sample) : nil
+    let sampler = FilmSampler(image: image, table: table, openings: openings, average: average)
     let columns = (0..<w).map { Int(area.minX + (Double($0) + 0.5) * area.width / Double(w)) }
     for y in 0..<h {
       if y % 32 == 0 { try Task.checkCancellation() }
-      let row = Int(area.minY + (Double(y) + 0.5) * area.height / Double(h)) * image.width
+      let row = Int(area.minY + (Double(y) + 0.5) * area.height / Double(h))
       for x in 0..<w {
-        let i = 3 * (row + columns[x])
-        let rgb = sampler?.read(image, table, x, y) ?? mappedRGB(image, table, at: i)
+        let (rgb, light) = sampler.read(x, y, column: columns[x], row: row)
         let pixel = grade.apply(rgb)
         let rotated = rotatedIndex(x, y, w, h, rotation)
         let dest = adjust.mirrored ? rotated + width - 1 - 2 * (rotated % width) : rotated
         for c in 0..<3 {
           let value = UInt16(min(1, max(0, pixel[c])) * white + 0.5)
-          output[dest * 3 + c] = levels?[Int(value)] ?? value
+          let ink = levels?[Int(value)] ?? value
+          output[dest * 3 + c] =
+            light == 0 ? ink : UInt16(Double(ink) * (1 - light) + white * light + 0.5)
         }
       }
     }
@@ -63,11 +59,15 @@ enum ColorEngine {
       dpi: rotation.isMultiple(of: 2) ? dpi : dpi?.transposed)
   }
 
-  private static func conversionTable(_ strip: Strip, area: CGRect, adjust: Adjust) throws
+  private static func conversionTable(
+    _ strip: Strip, area: CGRect, adjust: Adjust, border: FilmBorder
+  ) throws
     -> [[Double]]
   {
     guard adjust.usesStripBalance else { return try curves(strip.image, area, adjust) }
-    let balance = try strip.balance ?? FilmBalance.measure(strip)
+    let source =
+      border.isolateBalance ? Strip(image: strip.image, frames: [Frame(rect: area)]) : strip
+    let balance = try source.balance ?? FilmBalance.measure(source)
     return try balance.curves(strip.image, area: area, edit: adjust)
   }
 
@@ -329,56 +329,5 @@ extension ColorEngine {
       }
     }
     return Raster(width: image.width, height: image.height, pixels: result)
-  }
-}
-
-// Integrate the footprint of a print pixel after applying the film curves.
-// Integer overlaps include fractional boundary pixels without crossing a crop.
-private struct AreaSampler {
-  private struct Span {
-    let start: Int
-    let end: Int
-    let step: Int
-    let pixels: Range<Int>
-
-    init(_ index: Int, start origin: Int, extent: Int, count: Int) {
-      step = count
-      start = origin * count + index * extent
-      end = start + extent
-      pixels = (start / count)..<((end - 1) / count + 1)
-    }
-
-    func weight(_ index: Int) -> Double {
-      Double(min(end, (index + 1) * step) - max(start, index * step))
-    }
-  }
-
-  private let columns: [Span]
-  private let rows: [Span]
-  private let factor: Double
-
-  init(area: CGRect, width: Int, height: Int) {
-    columns = (0..<width).map {
-      Span($0, start: Int(area.minX), extent: Int(area.width), count: width)
-    }
-    rows = (0..<height).map {
-      Span($0, start: Int(area.minY), extent: Int(area.height), count: height)
-    }
-    factor = 1 / (area.width * area.height)
-  }
-
-  func read(_ image: Raster, _ table: [[Double]], _ x: Int, _ y: Int) -> RGB {
-    let column = columns[x]
-    let row = rows[y]
-    var total = RGB.zero
-    for v in row.pixels {
-      var line = RGB.zero
-      for u in column.pixels {
-        let i = (v * image.width + u) * 3
-        line += mappedRGB(image, table, at: i) * column.weight(u)
-      }
-      total += line * row.weight(v)
-    }
-    return total * factor
   }
 }

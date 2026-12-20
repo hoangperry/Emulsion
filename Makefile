@@ -4,6 +4,26 @@ BINARY := $(APP)/Contents/MacOS/Emulsion
 SOURCES := $(wildcard Sources/Emulsion/*.swift)
 SLICES := $(BUILD)/Emulsion-arm64 $(BUILD)/Emulsion-x86_64
 SDK := $(shell xcrun --sdk macosx --show-sdk-path)
+SCANNER_DIR ?=
+NOTICES := Scanner.txt SANE-GPL-2.0.txt libusb-LGPL-2.1.txt
+
+# A source-only build can still use a native Homebrew scanimage.
+define install_scanner
+	@if test -n "$(SCANNER_DIR)"; then \
+		set -e; \
+		mkdir -p "$(1)/Contents/Helpers" "$(1)/Contents/Resources/Licenses"; \
+		if test "$(words $(2))" = 1; then \
+			cp "$(SCANNER_DIR)/scanimage-$(2)" "$(1)/Contents/Helpers/scanimage"; \
+		else \
+			xcrun lipo -create $(foreach arch,$(2),"$(SCANNER_DIR)/scanimage-$(arch)") -output "$(1)/Contents/Helpers/scanimage"; \
+		fi; \
+		for arch in $(2); do xcrun lipo "$(1)/Contents/Helpers/scanimage" -verify_arch "$$arch"; done; \
+		cp $(foreach file,$(NOTICES),"$(SCANNER_DIR)/Licenses/$(file)") "$(1)/Contents/Resources/Licenses/"; \
+		codesign --force --sign - "$(1)/Contents/Helpers/scanimage"; \
+	else \
+		rm -f "$(1)/Contents/Helpers/scanimage" $(foreach file,$(NOTICES),"$(1)/Contents/Resources/Licenses/$(file)"); \
+	fi
+endef
 
 .PHONY: universal arm64 intel lint test
 .DELETE_ON_ERROR:
@@ -25,8 +45,9 @@ arm64 intel: Info.plist
 	cp Info.plist .build/$@/Emulsion.app/Contents/Info.plist
 	cp $(BUILD)/Emulsion-$(if $(filter intel,$@),x86_64,arm64) .build/$@/Emulsion.app/Contents/MacOS/Emulsion
 	xcrun lipo .build/$@/Emulsion.app/Contents/MacOS/Emulsion -verify_arch $(if $(filter intel,$@),x86_64,arm64)
+	$(call install_scanner,.build/$@/Emulsion.app,$(if $(filter intel,$@),x86_64,arm64))
 	codesign --force --sign - .build/$@/Emulsion.app
-	codesign --verify --strict .build/$@/Emulsion.app
+	codesign --verify --strict --deep .build/$@/Emulsion.app
 
 universal: $(SLICES) Info.plist
 	plutil -lint Info.plist
@@ -36,8 +57,9 @@ universal: $(SLICES) Info.plist
 	xcrun lipo -create $(SLICES) -output $(BINARY)
 	xcrun lipo $(BINARY) -verify_arch arm64
 	xcrun lipo $(BINARY) -verify_arch x86_64
+	$(call install_scanner,$(APP),arm64 x86_64)
 	codesign --force --sign - $(APP)
-	codesign --verify --strict --all-architectures $(APP)
+	codesign --verify --strict --deep --all-architectures $(APP)
 
 $(BUILD)/Emulsion-%: $(SOURCES) Sources/Emulsion Makefile
 	mkdir -p $(BUILD)

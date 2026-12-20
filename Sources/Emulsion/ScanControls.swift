@@ -113,12 +113,19 @@ struct ScanControls: View {
 
   private var pairButton: some View {
     let levels = "\(studio.scanBrightness) / \(ScanPair.alternate(studio.scanBrightness))"
-    return Menu(tr("Quét hai lượt…", "Scan Pair…")) {
+    return Menu(tr("Quét nhiều lượt…", "Multi-Pass…")) {
       Button(tr("Hai độ sáng", "Two Brightness Levels") + " · " + levels) {
         studio.capturePair()
       }
+      Divider()
       Button(tr("RGB + IR · Thử nghiệm", "RGB + IR · Experimental")) {
         studio.capturePair(mode: .infrared)
+      }.disabled(studio.mount == .glass)
+      Button("2 RGB + IR · " + levels) {
+        studio.capturePair(mode: .combined)
+      }.disabled(studio.mount == .glass)
+      if studio.mount == .glass {
+        Text(tr("IR cần khay hoặc ANR nâng", "IR requires a holder or raised ANR"))
       }
     }
   }

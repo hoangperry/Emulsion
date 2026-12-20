@@ -41,7 +41,7 @@ struct ScanSheet: View {
     .sheet(item: $studio.scanPair) { pair in
       PassPanel(
         studio: studio, first: pair.first, second: pair.second, mode: pair.mode,
-        fullBorder: pair.fullBorder)
+        fullBorder: pair.fullBorder, infrared: pair.infrared)
     }
   }
 

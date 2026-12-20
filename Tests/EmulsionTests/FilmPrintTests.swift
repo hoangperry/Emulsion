@@ -6,10 +6,12 @@ import Testing
 
 @Suite(.serialized)
 struct FilmPrintTests {
-  private func proof(negative: Bool, indices: [Int] = [0, 1]) throws -> ContactSheet {
+  private func proof(
+    negative: Bool, indices: [Int] = [0, 1], lastWidth: CGFloat = 36
+  ) throws -> ContactSheet {
     let frame = Frame(rect: CGRect(x: 0, y: 0, width: 36, height: 24))
     let scan = Raster(width: 36, height: 24, pixels: Array(repeating: 30000, count: 36 * 72))
-    let frames = [frame, frame, frame]
+    let frames = [frame, frame, Frame(rect: CGRect(x: 0, y: 0, width: lastWidth, height: 24))]
     let base = FilmBase(red: 39064, green: 24000, blue: 18000)
     return try ContactSheet(
       strip: Strip(image: scan, frames: frames), frames: frames,
@@ -24,6 +26,41 @@ struct FilmPrintTests {
       #expect(abs(band.width / grid.pitch - CGFloat(2 * count)) < 0.001)
       #expect(abs(band.height / grid.pitch - 35 / 4.75) < 0.001)
       #expect(abs(grid.boxes[0].width / grid.boxes[0].height - aspect) < 0.001)
+    }
+  }
+
+  @Test func fullFramesMatchTheScannedGapsAndRails() throws {
+    let aspects: [CGFloat] = [1.5, 1.55, 1.55, 1.5, 1.5]
+    let grid = try ContactSheetLayout(aspects: aspects, style: .filmstrip)
+    // Five frames on a 3600 px sheet, with three on the first strip.
+    for i in [0, 1, 3] {
+      let gap = grid.boxes[i + 1].minX - grid.boxes[i].maxX
+      #expect((37...38).contains(gap))
+    }
+    for i in aspects.indices {
+      let band = grid.strips[i < 3 ? 0 : 1]
+      let cell = grid.filmCell(at: i)
+      let photo = grid.boxes[i]
+      #expect(abs(cell.minY - band.minY) < 0.001 && abs(cell.maxY - band.maxY) < 0.001)
+      #expect(abs(cell.width - 8 * grid.pitch) < 0.001)
+      #expect(abs(photo.midY - band.midY) < 0.001)
+      #expect(abs(photo.width / photo.height - aspects[i]) < 0.001)
+      if aspects[i] == 1.5 {
+        #expect(abs(photo.minY - band.minY - 153) < 1.5)
+      }
+    }
+  }
+
+  @Test func halfAndPanoramicAperturesRetainTheirOriginalDimensions() {
+    for (format, aspect, pitches, gap) in [
+      (EdgeFormat.half, 0.75, 4, 1), (.panoramic, 2.7, 14, 2), (.panoramic, 1.5, 8, 2),
+    ] {
+      let grid = ContactSheetLayout(film: [aspect, aspect], format: format)
+      let millimeter = grid.pitch / 4.75
+      let slot = grid.slots[0]
+      #expect(abs(slot.height / millimeter - 24) < 0.001)
+      #expect(abs((grid.slots[1].minX - slot.maxX) / millimeter - CGFloat(gap)) < 0.001)
+      #expect(abs(grid.filmCell(at: 0).width / grid.pitch - CGFloat(pitches)) < 0.001)
     }
   }
 
@@ -67,11 +104,31 @@ struct FilmPrintTests {
     // As on the reference strip, only the three inner symbols are complete.
     // The fourth sits across the cut at the end of a strip.
     #expect(read.compactMap(\.code.tick) == [7, 8, 9])
+    let first = try #require(read.first)
+    #expect(abs(CGFloat(first.position) / sheet.layout.pitch - 3.6) < 0.06)
     label.first = 5
     label.descending = true
     let reverse = try marks(sheet.render(title: "", label: label), in: band)
     #expect(reverse.allSatisfy { $0.code.dxCode == "96-15" && $0.reversed })
     #expect(reverse.compactMap(\.code.tick) == [9, 8, 7])
+  }
+
+  @Test func stockAndClockTrackMatchTheRebateWithoutInkingTheHoles() throws {
+    let sheet = try proof(negative: true)
+    let label = FilmLabel(stock: "KODAK PRO 100", first: 4, dxCode: "96-15")
+    let page = try sheet.render(title: "", label: label)
+    let data = try #require(page.dataProvider?.data)
+    let pixels = try #require(CFDataGetBytePtr(data))
+    let band = try #require(sheet.layout.strips.first)
+    let pitch = sheet.layout.pitch
+    let row = Int(band.minY + 0.18 * pitch) * page.bytesPerRow
+    let stock = (0..<Int(pitch * 5)).filter { pixels[row + (Int(band.minX) + $0) * 4 + 1] < 70 }
+    let start = try #require(stock.first)
+    let end = try #require(stock.last)
+    #expect(abs(CGFloat(end - start) / pitch - 3.14) < 0.08)
+    let clock = Int(band.maxY - 0.45 * pitch) * page.bytesPerRow
+    #expect(pixels[clock + Int(band.minX + 3.9 * pitch) * 4 + 1] < 70)
+    #expect(pixels[clock + Int(band.minX + 3.62 * pitch) * 4 + 1] > 210)
   }
 
   @Test func explicitHalfFrameOverridesCropGeometryAndUsesTheASuffix() throws {
@@ -85,12 +142,14 @@ struct FilmPrintTests {
     #expect(try marks(page, in: band).compactMap(\.code.tick) == [9])
   }
 
-  @Test func codeAcrossASpliceBelongsToThePrintedFrameEvenIfAFrameWasSkipped() throws {
-    let sheet = try proof(negative: true, indices: [0, 2])
+  @Test(arguments: [36, 18])
+  func codeAcrossASpliceBelongsToThePrintedFrameEvenIfAFrameWasSkipped(lastWidth: Int) throws {
+    let sheet = try proof(negative: true, indices: [0, 2], lastWidth: CGFloat(lastWidth))
     let label = FilmLabel(first: 4, dxCode: "96-15")
     let page = try sheet.render(title: "", label: label)
     let band = try #require(sheet.layout.strips.first)
-    #expect(try marks(page, in: band).compactMap(\.code.tick) == [7, 8, 11])
+    let expected = lastWidth == 36 ? [7, 8, 11] : [7, 8]
+    #expect(try marks(page, in: band).compactMap(\.code.tick) == expected)
   }
 
   @Test func dxEncodingRejectsUnrepresentableFramesAndMissingOrInvalidCodes() throws {

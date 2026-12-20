@@ -108,6 +108,37 @@ struct ToolPanelTests {
     #expect(restored.edits == studio.edits)
   }
 
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["EMULSION_PASS_DIR"] != nil))
+  func realThreePassScanProducesRegistered16BitTIFF() async throws {
+    let env = ProcessInfo.processInfo.environment
+    let folder = URL(fileURLWithPath: try #require(env["EMULSION_PASS_DIR"]))
+    let first = folder.appending(path: "A.tif")
+    let second = folder.appending(path: "B.tif")
+    let infrared = folder.appending(path: "IRminus2.tif")
+    let selection = PassSelection(
+      first: first, other: second, mode: .combined, infrared: infrared)
+    let proof = try await Emulsion.background { try PassPreview(selection) }
+    let result = proof.result
+    #expect(result.image.dpi == ScanResolution(x: 2400, y: 2400))
+    #expect(result.image.width == 1512 && result.image.height == 1512)
+    #expect(abs(result.dx) <= 1 && abs(result.dy) <= 1)
+    #expect(result.recovered == 0)
+    let inspection = try #require(result.inspection)
+    #expect(inspection.repairs.contains { abs($0 % 1512 - 298) <= 2 && abs($0 / 1512 - 811) <= 2 })
+    #expect(result.count < 1000)
+    guard let output = env["EMULSION_QA_DIR"] else { return }
+    let destination = URL(fileURLWithPath: output)
+    let file = destination.appending(path: "merged-ir.tif")
+    try proof.write(to: file)
+    #expect(PassProcessor.compatible(file))
+    let saved = try RasterIO.read(file)
+    #expect(saved.pixels.elementsEqual(result.image.pixels))
+    _ = NSApplication.shared
+    let panel = PassPanel(
+      studio: Studio(), first: first, second: second, mode: .combined, infrared: infrared)
+    try await snapshot(panel, "merge-ir", destination, delay: 1800)
+  }
+
   private func snapshot(
     _ view: some View, _ name: String, _ folder: URL, delay: Int = 180
   ) async throws {

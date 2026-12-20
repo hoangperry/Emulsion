@@ -277,8 +277,8 @@ enum ExportFormat: Sendable {
       try await Task.sleep(for: .milliseconds(35))
       let result = try await RenderPool.render(
         strip, frames: Array(repeating: frame, count: values.count),
-        edits: values, size: snap.actualPixels ? 0 : (values.count == 1 ? 1800 : 540), measure: true
-      )
+        edits: values, size: snap.actualPixels ? 0 : (values.count == 1 ? 1800 : 540),
+        measure: true, individualPhoto: snap.mode == 0)
       guard !Task.isCancelled, snap == snapshot else { return }
       proofs = result.map(\.image)
       rendered = snap
@@ -341,7 +341,8 @@ extension Studio {
         useFilmNumbers
         ? filmLabel.exportName(at: i, count: frames.count) : String(format: "%02d", number)
       try await background {
-        let result = try ColorEngine.render(strip, frame: frames[i], adjust: edits[i], maxSide: 0)
+        let result = try edits[i].framed(
+          ColorEngine.render(strip, frame: frames[i], adjust: edits[i], maxSide: 0))
         let name = fileNumber + (frames[i].partial ? "-partial" : "")
         for ext in format.extensions {
           try Task.checkCancellation()

@@ -37,7 +37,7 @@ enum Scanner {
     dpi: Int, rect: CGRect?, preview: Bool = false, brightness: Int = 0, mount: ScanMount = .glass,
     focus: Int? = nil, infrared: Bool = false
   ) throws -> [String] {
-    guard !infrared || (!preview && rect != nil && brightness == 0) else {
+    guard !infrared || (!preview && rect != nil && brightness == 0 && mount != .glass) else {
       throw Failure(tr("Vùng IR không hợp lệ.", "Invalid infrared scan settings."))
     }
     let position = focus ?? mount.focus
@@ -56,10 +56,10 @@ enum Scanner {
         "-d", "epson2:", "--format=tiff", "--source", mount.source,
         "--mode", infrared ? "Infrared" : "Color", "--depth", preview ? "8" : "16", "--resolution",
         String(dpi),
-        "--color-correction", "None", "--film-type", "Positive Film", "--focus",
-        String(position),
-      ] + (preview ? ["--preview=yes"] : [])
-      + (preview || brightness == 0 ? [] : ["--brightness", String(brightness)])
+      ] + (infrared ? [] : ["--color-correction", "None"])
+      + ["--film-type", "Positive Film", "--focus", String(position)]
+      + (preview ? ["--preview=yes"] : [])
+      + levelOptions(brightness, preview: preview, infrared: infrared)
     guard let rect else { return base }
     guard mount.contains(rect) else {
       throw Failure(
@@ -73,6 +73,12 @@ enum Scanner {
     return base + [
       "-l", mm(rect.minX), "-t", mm(rect.minY), "-x", mm(rect.width), "-y", mm(rect.height),
     ]
+  }
+
+  private static func levelOptions(_ brightness: Int, preview: Bool, infrared: Bool) -> [String] {
+    // The GT-X900 clips most of the IR background at its default level.
+    if infrared { return ["--brightness", "-2"] }
+    return preview || brightness == 0 ? [] : ["--brightness", String(brightness)]
   }
 
   static func capture(
@@ -92,6 +98,13 @@ enum Scanner {
 
   private static func scannerBinary() throws -> String {
     let manager = FileManager.default
+    let bundle = Bundle.main.bundleURL
+    let helper = bundle.appendingPathComponent("Contents/Helpers/scanimage")
+    if bundle.pathExtension == "app", manager.isExecutableFile(atPath: helper.path),
+      supportsNative(helper)
+    {
+      return helper.path
+    }
     guard
       let binary = ["/opt/homebrew/bin/scanimage", "/usr/local/bin/scanimage"]
         .first(where: {
@@ -106,6 +119,10 @@ enum Scanner {
     }
 
     return binary
+  }
+
+  static func probeArguments(_ mount: ScanMount) -> [String] {
+    ["-d", "epson2:", "--source", mount.source, "-A"]
   }
 
   private static func execute(
@@ -136,7 +153,7 @@ enum Scanner {
     if let mount = probe {
       let report = directory.appendingPathComponent("capabilities")
       try Data().write(to: report)
-      process.arguments = prefix + ["-d", "epson2:", "--source", mount.source, "-A"]
+      process.arguments = prefix + probeArguments(mount)
       process.standardOutput = try FileHandle(forWritingTo: report)
     } else {
       process.arguments = prefix + options + ["-o", output.path]
@@ -167,7 +184,7 @@ enum Scanner {
   static func hasInfrared(_ options: String) -> Bool {
     options.split(whereSeparator: \.isNewline).contains { line in
       let words = line.split(whereSeparator: \.isWhitespace)
-      return words.count > 1 && words[0] == "--mode"
+      return words.count > 1 && words[0] == "--mode" && !words.contains("[inactive]")
         && words[1].split(separator: "|").contains("Infrared")
     }
   }

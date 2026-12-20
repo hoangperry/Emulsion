@@ -12,6 +12,7 @@ struct Inspector: View {
           heading(tr("Chuyển đổi phim", "Film Conversion"))
           FilmInputControls(adjust: $studio.adjust)
           if studio.initialAdjust.negative { borderControls }
+          if studio.mode == 0 { whiteFrameControls }
           BalanceControls(studio: studio)
         }
         Divider()
@@ -30,6 +31,32 @@ struct Inspector: View {
       .controlSize(.small)
       .padding(.horizontal, 17)
       .padding(.vertical, 15)
+    }
+  }
+
+  private var whiteFrameControls: some View {
+    let enabled = studio.adjust.whiteFrame == true
+    return HStack {
+      Toggle(
+        tr("Viền trắng SP-3000", "SP-3000 White Frame"),
+        isOn: Binding(
+          get: { studio.adjust.whiteFrame == true },
+          set: { studio.adjust.whiteFrame = $0 ? true : nil })
+      )
+      .help(
+        tr(
+          "Thêm viền trắng quanh ảnh xem trước và ảnh JPEG hoặc TIFF xuất riêng.",
+          "Add a white frame to the image preview and individual JPEG or TIFF exports."))
+      Spacer(minLength: 3)
+      if studio.selectedIndices.contains(where: {
+        studio.edits.indices.contains($0) && (studio.edits[$0].whiteFrame == true) != enabled
+      }) {
+        Button(tr("Đồng bộ", "Sync")) { studio.syncWhiteFrames() }
+          .help(
+            tr(
+              "Áp dụng tùy chọn viền trắng cho các khung đã chọn.",
+              "Apply this white frame setting to all checked photos."))
+      }
     }
   }
 
@@ -176,7 +203,7 @@ struct Inspector: View {
       Button {
         studio.adjust = Adjust(
           negative: studio.adjust.negative, autoColor: studio.adjust.autoColor,
-          fullBorder: studio.adjust.fullBorder)
+          fullBorder: studio.adjust.fullBorder, whiteFrame: studio.adjust.whiteFrame)
       } label: {
         Label(
           tr("Đặt lại màu và chiều ảnh", "Reset Color and Orientation"),
