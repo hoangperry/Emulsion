@@ -16,7 +16,7 @@ Scan 35 mm, 120 and sheet film on a Mac with the **Epson Perfection V700 Photo (
 
 The app includes the scanner software and USB library. You do not need Epson Scan, Homebrew, Xcode, Rosetta or Terminal. The app and its scanner helper run natively on your Mac.
 
-**First launch.** This release is ad-hoc signed and has no Apple notarization. If macOS cannot verify the developer, check that the download came from [our GitHub releases](https://github.com/hoangperry/Emulsion/releases). Only if you trust it, follow [Apple’s instructions](https://support.apple.com/en-us/102445) to open **System Settings → Privacy & Security → Open Anyway** after the first attempt. If macOS reports malware or damage, stop and check the download.
+**First launch.** Apple has notarized Emulsion 0.9.0 for Apple silicon and Intel, including the Universal build. Emulsion and its scanner helper are signed with the Developer ID of Hoang Truong. The notarization ticket is attached to the app. If you downloaded the earlier ad-hoc build, replace it with a fresh copy from [GitHub Releases](https://github.com/hoangperry/Emulsion/releases/tag/v0.9.0). If macOS reports damage or an unknown developer, verify the download before opening it.
 
 <details>
 <summary>Alternative downloads and checksums for 0.9.0</summary>
@@ -513,7 +513,7 @@ python3 -m venv .build/dmg-tools
 make dmg SCANNER_DIR=.build/scanner DMGBUILD=.build/dmg-tools/bin/dmgbuild
 ```
 
-The [packaging script](config/package-dmg.sh) checks the bundle, verifies and mounts the image read-only, then checks the installed layout, signatures, native slices, system library paths and helper startup before writing `.build/Emulsion.dmg`.
+The [packaging script](config/package-dmg.sh) checks the bundle, verifies and mounts the image read-only, then checks the installed layout, signatures, native slices, system library paths and helper startup before writing `.build/Emulsion.dmg`. Local builds use ad-hoc signing. Release builds go through Developer ID signing and Apple notarization before packaging. The DMG contains the stapled app and has no separate signature.
 
 ### Verification
 
