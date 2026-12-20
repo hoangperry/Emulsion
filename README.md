@@ -5,6 +5,8 @@
   </picture>
 </h1>
 
+[![Buy me a coffee on Ko-fi](https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=for-the-badge&logo=kofi&logoColor=23211F)](https://ko-fi.com/hoangperry)
+
 Scan 35 mm, 120 and sheet film on a Mac with the **Epson Perfection V700 Photo (GT-X900)**. Proof the bed, choose the pictures to capture, balance a roll of color negatives and export numbered 16-bit TIFFs and JPEGs. You can also work from existing scans or camera files.
 
 **[Download Emulsion for Mac](https://github.com/hoangperry/Emulsion/releases/latest/download/Emulsion.dmg)** · One installer for Apple silicon and Intel · macOS 14 or later
