@@ -74,6 +74,34 @@ struct WhiteFrameTests {
     #expect((9...11).contains(width(0.9, fromRight: true)))
   }
 
+  @Test func lowerRightRimBreakFollowsTheGateInPortrait() throws {
+    let pixels = [UInt16](repeating: 4000, count: 1750 * 1180 * 3)
+    let wide = try WhiteFrame.render(Raster(width: 1750, height: 1180, pixels: pixels))
+    let tall = try WhiteFrame.render(Raster(width: 1180, height: 1750, pixels: pixels))
+    // A pale break separates the short amber mark from the long bottom edge.
+    func green(_ offsets: ClosedRange<Int>) -> Int {
+      let samples = offsets.flatMap { dx in
+        (5...6).map { dy in
+          let x = wide.width - 1 - dx
+          let y = wide.height - 1 - dy
+          return Int(wide.pixels[(y * wide.width + x) * 3 + 1]) / 257
+        }
+      }
+      return samples.sorted()[samples.count / 2]
+    }
+    #expect(green(22...25) > 242)
+    #expect(green(15...17) < 230)
+    #expect(green(35...41) < 230)
+    let rotatesWithPrint = (0..<wide.height).allSatisfy { y in
+      (0..<wide.width).allSatisfy { x in
+        let rotated = ((wide.width - 1 - x) * tall.width + y) * 3
+        let source = (y * wide.width + x) * 3
+        return wide.pixels[source..<(source + 3)].elementsEqual(tall.pixels[rotated..<(rotated + 3)])
+      }
+    }
+    #expect(rotatesWithPrint)
+  }
+
   @Test func filmTintVariesAlongTheRimAndFadesNearHighlights() throws {
     let width = 1750
     var pixels = [UInt16](repeating: 4000, count: width * 1180 * 3)
