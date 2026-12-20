@@ -10,12 +10,13 @@ NOTICES := Scanner.txt SANE-GPL-2.0.txt libusb-LGPL-2.1.txt
 
 # A source-only build can still use a native Homebrew scanimage.
 define install_scanner
-	@mkdir -p "$(1)/Contents/Resources"
+	@mkdir -p "$(1)/Contents/Resources/Licenses"
+	@{ plutil -extract NSHumanReadableCopyright raw Info.plist && printf '\n' && cat LICENSE; } > "$(1)/Contents/Resources/Licenses/Emulsion-MIT.txt"
 	@cp config/Emulsion.icns "$(1)/Contents/Resources/"
 	@if test -n "$(SCANNER_DIR)"; then \
 		set -e; \
 		plutil -insert EmulsionBundledScanner -bool true "$(1)/Contents/Info.plist"; \
-		mkdir -p "$(1)/Contents/Helpers" "$(1)/Contents/Resources/Licenses"; \
+		mkdir -p "$(1)/Contents/Helpers"; \
 		if test "$(words $(2))" = 1; then \
 			cp "$(SCANNER_DIR)/scanimage-$(2)" "$(1)/Contents/Helpers/scanimage"; \
 		else \

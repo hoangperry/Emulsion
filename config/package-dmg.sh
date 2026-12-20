@@ -19,7 +19,7 @@ verify_app() {
     codesign --verify --deep --strict --all-architectures "$app"
     # Signing an incremental build can also sign unrelated files left in the bundle.
     local resources=(Info.plist MacOS/Emulsion Helpers/scanimage _CodeSignature/CodeResources
-        Resources/Emulsion.icns Resources/Licenses/{Scanner,SANE-GPL-2.0,libusb-LGPL-2.1}.txt)
+        Resources/Emulsion.icns Resources/Licenses/{Emulsion-MIT,Scanner,SANE-GPL-2.0,libusb-LGPL-2.1}.txt)
     for resource in "${resources[@]}"; do
         test -f "$contents/$resource" && test -s "$contents/$resource" && test ! -L "$contents/$resource" || return 1
     done
@@ -27,6 +27,7 @@ verify_app() {
         echo 'Unexpected files in Emulsion.app. Rebuild in a clean directory.' >&2
         exit 1
     fi
+    cmp <(plutil -extract NSHumanReadableCopyright raw Info.plist && printf '\n' && cat LICENSE) "$contents/Resources/Licenses/Emulsion-MIT.txt"
     test "$(plutil -extract EmulsionBundledScanner raw "$contents/Info.plist")" = true
     test "$(plutil -extract LSRequiresNativeExecution raw "$contents/Info.plist")" = true
     for executable in "$contents/MacOS/Emulsion" "$contents/Helpers/scanimage"; do

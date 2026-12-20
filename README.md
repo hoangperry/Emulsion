@@ -9,7 +9,7 @@ Scan 35 mm, 120 and sheet film on a Mac with the **Epson Perfection V700 Photo (
 
 **[Download Emulsion for Mac](https://github.com/hoangperry/Emulsion/releases/latest/download/Emulsion.dmg)** · One installer for Apple silicon and Intel · macOS 14 or later
 
-[Quick start](#quick-start) · [Film formats](#film-formats) · [Scanning](#scan-a-strip) · [Color](#automatic-and-manual-color) · [Export](#save-and-export) · [Borders](#film-edges-and-white-frames) · [Contact sheets](#contact-sheets) · [Infrared](#multi-pass-and-infrared) · [V700 tests](#v700-tests) · [SP-3000 comparison](#frontier-sp-3000-comparison) · [Build](#build-from-source)
+[Quick start](#quick-start) · [Compare software](#epson-scan-2-and-silverfast-8) · [Film formats](#film-formats) · [Scanning](#scan-a-strip) · [Color](#automatic-and-manual-color) · [Export](#save-and-export) · [Borders](#film-edges-and-white-frames) · [Contact sheets](#contact-sheets) · [Infrared](#multi-pass-and-infrared) · [V700 tests](#v700-tests) · [SP-3000 comparison](#frontier-sp-3000-comparison) · [Build](#build-from-source) · [Support](#support) · [License](#license)
 
 ![Emulsion showing the gallery frame, film navigator, histogram and manual color controls](examples/editor.jpg)
 
@@ -23,12 +23,12 @@ Scan 35 mm, 120 and sheet film on a Mac with the **Epson Perfection V700 Photo (
 
 The app includes the scanner software and USB library. You do not need Epson Scan, Homebrew, Xcode, Rosetta or Terminal. The app and its scanner helper run natively on your Mac.
 
-**First launch.** Apple has notarized Emulsion 0.9.1 for Apple silicon and Intel, including the Universal build. Emulsion and its scanner helper are signed with the Developer ID of Hoang Truong. The notarization ticket is attached to the app. If you downloaded the earlier ad-hoc build, replace it with a fresh copy from [GitHub Releases](https://github.com/hoangperry/Emulsion/releases/tag/v0.9.1). If macOS reports damage or an unknown developer, verify the download before opening it.
+**First launch.** Apple has notarized Emulsion 0.9.2 for Apple silicon and Intel, including the Universal build. Emulsion and its scanner helper are signed with the Developer ID of Hoang Truong. The notarization ticket is attached to the app. If you downloaded the earlier ad-hoc build, replace it with a fresh copy from [GitHub Releases](https://github.com/hoangperry/Emulsion/releases/tag/v0.9.2). If macOS reports damage or an unknown developer, verify the download before opening it.
 
 <details>
-<summary>Alternative downloads and checksums for 0.9.1</summary>
+<summary>Alternative downloads and checksums for 0.9.2</summary>
 
-The same app is available as a ZIP for [Apple silicon](https://github.com/hoangperry/Emulsion/releases/download/v0.9.1/Emulsion-0.9.1-arm64.zip), [Intel](https://github.com/hoangperry/Emulsion/releases/download/v0.9.1/Emulsion-0.9.1-x86_64.zip) or [both](https://github.com/hoangperry/Emulsion/releases/download/v0.9.1/Emulsion-0.9.1-universal.zip). Unzip and move Emulsion to Applications. [SHA-256 checksums](https://github.com/hoangperry/Emulsion/releases/download/v0.9.1/SHA256SUMS.txt) cover the [0.9.1 disk image](https://github.com/hoangperry/Emulsion/releases/download/v0.9.1/Emulsion.dmg) and all ZIPs.
+The same app is available as a ZIP for [Apple silicon](https://github.com/hoangperry/Emulsion/releases/download/v0.9.2/Emulsion-0.9.2-arm64.zip), [Intel](https://github.com/hoangperry/Emulsion/releases/download/v0.9.2/Emulsion-0.9.2-x86_64.zip) or [both](https://github.com/hoangperry/Emulsion/releases/download/v0.9.2/Emulsion-0.9.2-universal.zip). Unzip and move Emulsion to Applications. [SHA-256 checksums](https://github.com/hoangperry/Emulsion/releases/download/v0.9.2/SHA256SUMS.txt) cover the [0.9.2 disk image](https://github.com/hoangperry/Emulsion/releases/download/v0.9.2/Emulsion.dmg) and all ZIPs.
 
 </details>
 
@@ -40,6 +40,22 @@ The same app is available as a ZIP for [Apple silicon](https://github.com/hoangp
 | A backlit camera capture | Choose **Tools → Camera Negative** for JPEG, PNG, HEIC/HEIF, TIFF or macOS-supported camera RAW. Use flat film and even lighting. RAW files must fit the image size limit and be at most 512 MiB. |
 
 You can work from files without a scanner. To try a look on your own negative, [download a preset](#try-the-five-edits) and import it in *Profiles → Film Presets…*.
+
+## Epson Scan 2 and SilverFast 8
+
+For a quick film scan, **Epson Scan 2** lets you choose the film type and adjust the preview before saving. **Emulsion** keeps the negative so you can revisit the color of a whole roll without rescanning. **SilverFast 8** offers film profiles and, in selected editions, Multi-Exposure and IT8 calibration.
+
+| Task | Emulsion | Epson Scan 2 on Mac | SilverFast 8 |
+| --- | --- | --- | --- |
+| Select frames | Preview the bed, detect strips and pick frames from a [proof sheet](#proof-and-calibration). | Use thumbnail previews or draw a selection in Normal preview. | Detect frames automatically. Ai Studio can save custom frame sets. |
+| Convert negatives | [Strip Auto and Roll Auto](#automatic-and-manual-color) learn from your film. Fine-tune individual frames. | Choose the film type in Photo Mode and adjust the image before scanning. | Choose a NegaFix film profile. Ai Studio also supports custom profiles. |
+| Keep a master | Save a 48-bit RGB negative TIFF and export 16-bit-per-channel positives. | Save a TIFF at the highest bit depth your driver offers. | All three editions offer 48-bit raw scans. Ai Studio also outputs processed 48-bit images. |
+| Remove dust | Capture a separate [infrared pass](#multi-pass-and-infrared) and inspect the repaired pixels. | The V700 driver for macOS Catalina and later omits Digital ICE. | SRDx uses software. iSRD uses infrared on supported scanners. |
+| Combine passes | Merge two driver brightness settings to recover clipped samples. A change in optical exposure is unverified. | Epson’s guide lists no multi-exposure control. | SE Plus and Ai Studio offer Multi-Exposure on supported scanners. |
+
+The [V700 tests](#v700-tests) compare settings on one scanner. We haven’t scanned the same frame in all three apps under controlled conditions, so there’s no three-way ranking for speed, color or sharpness.
+
+See [Epson’s V700 driver notes](https://epson.com/Support/Scanners/Perfection-Series/Epson-Perfection-V700-Photo/s/SPT_B11B178011?review-filter=macOS+10.15.x), [Epson Scan 2 Photo Mode on the Expression 12000XL](https://files.support.epson.com/docid/cpd5/cpd53120.pdf#page=49) and the [SilverFast 8 edition chart](https://www.silverfast.com/download/docu/silverfast8versioncomparisonchart_en_2015-04-29.pdf). Epson’s Photo Mode guide illustrates the general workflow. Available controls depend on the scanner and driver.
 
 ## Film formats
 
@@ -505,7 +521,7 @@ For Intel use `make intel` and `.build/intel/Emulsion.app`. For both architectur
 
 Emulsion runs `scanimage` with the `epson2` backend as a separate native process. The DMG and all app ZIPs include it. A source build without a bundled helper looks for a native Homebrew installation (`brew install sane-backends`). Infrared support varies by build.
 
-Extract the [matching scanner source archive](https://github.com/hoangperry/Emulsion/releases/download/v0.9.1/Emulsion-0.9.1-scanner-source.zip). It includes SANE Backends 1.4.0, libusb 1.0.30, their licenses and the [build script](config/build-scanner.sh). From the Emulsion repository, point the first argument at the directory containing both upstream archives.
+Extract the [matching scanner source archive](https://github.com/hoangperry/Emulsion/releases/download/v0.9.2/Emulsion-0.9.2-scanner-source.zip). It includes SANE Backends 1.4.0, libusb 1.0.30, their licenses and the [build script](config/build-scanner.sh). From the Emulsion repository, point the first argument at the directory containing both upstream archives.
 
 ```sh
 bash config/build-scanner.sh "/absolute/path/to/scanner-source" "$PWD/.build/scanner"
@@ -543,3 +559,17 @@ Run `make test` for release-mode tests and coverage. Cases that require private 
 The [live multi-pass test](#infrared-and-merge-results) used a native harness. A complete interactive scan session, live calibration sweeps and real camera RAW import still need end-to-end verification.
 
 </details>
+
+## Support
+
+If Emulsion helped you get more out of your scanner, you can [buy me a coffee on Ko-fi](https://ko-fi.com/hoangperry). Thanks for supporting the project.
+
+## License
+
+The [MIT License](LICENSE) covers Emulsion’s own Swift code, tests and build files. The SANE patch in the [scanner build script](config/build-scanner.sh) follows SANE’s license. The project name, photographs, sample scans, logos and artwork, including the media in `examples/`, are outside the MIT grant.
+
+From version 0.9.2, each app bundle includes the MIT notice in `Contents/Resources/Licenses/Emulsion-MIT.txt`.
+
+The bundled scanner helper runs as a separate process. It uses [SANE Backends](https://gitlab.com/sane-project/backends) with the `epson2` backend (GPL-2.0) and [libusb](https://github.com/libusb/libusb) (LGPL-2.1-or-later). Each component retains its own license. See the notices in `Contents/Resources/Licenses` and the matching scanner source archive in [GitHub Releases](https://github.com/hoangperry/Emulsion/releases) for the upstream sources, patch and build instructions.
+
+Emulsion is an independent project. Epson does not sponsor or endorse it. Epson and SilverFast product names belong to their respective owners. The app does not bundle Epson Scan or Epson’s proprietary drivers.
