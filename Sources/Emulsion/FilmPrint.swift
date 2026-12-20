@@ -93,7 +93,7 @@ extension ContactSheetPrint {
     let paper = CGColor(srgbRed: 0.947, green: 0.941, blue: 0.923, alpha: 1)
     context.setFillColor(paper)
     context.fill(CGRect(x: 0, y: 0, width: context.width, height: context.height))
-    text("EMULSION", x: left, y: 100, size: 41, font: "AvenirNext-Bold", tracking: 10)
+    brand(top: 55)
     let film = stock.trimmingCharacters(in: .whitespacesAndNewlines)
     if !film.isEmpty {
       text(" /  " + film.uppercased(), x: left + 330, y: 100, size: 41, width: 2400, tracking: 4)

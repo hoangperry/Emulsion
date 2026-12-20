@@ -105,13 +105,19 @@ struct ContactSheetPrint {
       : CGColor(srgbRed: 0.74, green: 0.25, blue: 0.087, alpha: 1)
   }
 
+  func brand(top: CGFloat) {
+    context.saveGState()
+    context.translateBy(x: left, y: height - top)
+    context.scaleBy(x: 1, y: -1)
+    SlideMark.draw(in: context, size: 56, ink: ink)
+    context.restoreGState()
+    text("Emulsion", x: left + 74, y: top + 46, size: 51, font: "HelveticaNeue-Bold", tracking: -2)
+  }
+
   func header(title: String, count: Int) {
     context.setFillColor(negative ? charcoal : cream)
     context.fill(CGRect(x: 0, y: 0, width: ContactSheetLayout.width, height: height))
-    for i in 0..<3 {
-      bar(left + CGFloat(i) * 31, 96, 21, 41, color: accent)
-    }
-    text("EMULSION", x: left + 119, y: 135, size: 50, font: "AvenirNext-Bold", tracking: 11)
+    brand(top: 88)
     let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
     text(
       name.isEmpty ? tr("Bảng ảnh", "Contact sheet") : name,

@@ -1,4 +1,9 @@
-# Emulsion
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="examples/emulsion-dark.svg">
+    <img src="examples/emulsion.svg" width="248" alt="Emulsion">
+  </picture>
+</h1>
 
 Scan 35 mm, 120 and sheet film on a Mac with the **Epson Perfection V700 Photo (GT-X900)**. Proof the bed, choose the pictures to capture, balance a roll of color negatives and export numbered 16-bit TIFFs and JPEGs. You can also work from existing scans or camera files.
 
@@ -10,18 +15,20 @@ Scan 35 mm, 120 and sheet film on a Mac with the **Epson Perfection V700 Photo (
 
 ## Quick start
 
+<img align="right" src="examples/emulsion-icon.png" width="112" alt="Emulsion app icon with frame 06 in a paper slide mount">
+
 1. Open **[Emulsion.dmg](https://github.com/hoangperry/Emulsion/releases/latest/download/Emulsion.dmg)** and drag **Emulsion** to **Applications**.
 2. Eject the disk image. Open **Emulsion** from **Applications**.
 3. Connect the V700 by USB and choose **Scan Film**, or press **⌘O** to open an image. The globe switches between *System Default*, *English* and *Tiếng Việt*.
 
 The app includes the scanner software and USB library. You do not need Epson Scan, Homebrew, Xcode, Rosetta or Terminal. The app and its scanner helper run natively on your Mac.
 
-**First launch.** Apple has notarized Emulsion 0.9.0 for Apple silicon and Intel, including the Universal build. Emulsion and its scanner helper are signed with the Developer ID of Hoang Truong. The notarization ticket is attached to the app. If you downloaded the earlier ad-hoc build, replace it with a fresh copy from [GitHub Releases](https://github.com/hoangperry/Emulsion/releases/tag/v0.9.0). If macOS reports damage or an unknown developer, verify the download before opening it.
+**First launch.** Apple has notarized Emulsion 0.9.1 for Apple silicon and Intel, including the Universal build. Emulsion and its scanner helper are signed with the Developer ID of Hoang Truong. The notarization ticket is attached to the app. If you downloaded the earlier ad-hoc build, replace it with a fresh copy from [GitHub Releases](https://github.com/hoangperry/Emulsion/releases/tag/v0.9.1). If macOS reports damage or an unknown developer, verify the download before opening it.
 
 <details>
-<summary>Alternative downloads and checksums for 0.9.0</summary>
+<summary>Alternative downloads and checksums for 0.9.1</summary>
 
-The same app is available as a ZIP for [Apple silicon](https://github.com/hoangperry/Emulsion/releases/download/v0.9.0/Emulsion-0.9.0-arm64.zip), [Intel](https://github.com/hoangperry/Emulsion/releases/download/v0.9.0/Emulsion-0.9.0-x86_64.zip) or [both](https://github.com/hoangperry/Emulsion/releases/download/v0.9.0/Emulsion-0.9.0-universal.zip). Unzip and move Emulsion to Applications. [SHA-256 checksums](https://github.com/hoangperry/Emulsion/releases/download/v0.9.0/SHA256SUMS.txt) cover the [0.9.0 disk image](https://github.com/hoangperry/Emulsion/releases/download/v0.9.0/Emulsion.dmg) and all ZIPs.
+The same app is available as a ZIP for [Apple silicon](https://github.com/hoangperry/Emulsion/releases/download/v0.9.1/Emulsion-0.9.1-arm64.zip), [Intel](https://github.com/hoangperry/Emulsion/releases/download/v0.9.1/Emulsion-0.9.1-x86_64.zip) or [both](https://github.com/hoangperry/Emulsion/releases/download/v0.9.1/Emulsion-0.9.1-universal.zip). Unzip and move Emulsion to Applications. [SHA-256 checksums](https://github.com/hoangperry/Emulsion/releases/download/v0.9.1/SHA256SUMS.txt) cover the [0.9.1 disk image](https://github.com/hoangperry/Emulsion/releases/download/v0.9.1/Emulsion.dmg) and all ZIPs.
 
 </details>
 
@@ -391,15 +398,19 @@ The first panel is the original Frontier JPEG. The two raised ANR panels are 20 
 
 ### Automatic conversion and reference matching
 
-This earlier experiment paired **01 · Atrium**, **02 · Café** and **03 · Park** with lab files `000006`, `000041` and `000042`. The numbers here identify test images, separate from the printed film numbers in the [five-frame Strip Auto example](#automatic-and-manual-color). The gallery, street and sculpture garden have no paired lab scans.
+Both Emulsion columns show JPEGs exported from **2,400 dpi, 48-bit RGB TIFFs** captured on the V700 with **Transparency Unit, focus 89**. Select any picture to inspect it at full size. Compare the window grating in the atrium, the café chairs and the lettering on the park sign.
 
-| Emulsion · Auto | Emulsion · Matched to lab scan | Fujifilm Frontier SP-3000 |
+| Emulsion · Strip Auto | Emulsion · Match Lab Scan | Fujifilm Frontier SP-3000 |
 | --- | --- | --- |
-| ![Automatic conversion of the atrium negative](examples/frame-01-auto.jpg) | ![The atrium after matching the lab reference](examples/frame-01-match.jpg) | ![Frontier lab scan of the atrium](examples/frame-01-fuji.jpg) |
-| ![Frame 2, automatic conversion](examples/frame-02-auto.jpg) | ![Frame 2, reference match](examples/frame-02-match.jpg) | ![Frame 2, Frontier scan](examples/frame-02-fuji.jpg) |
-| ![Frame 3, automatic conversion](examples/frame-03-auto.jpg) | ![Frame 3, reference match](examples/frame-03-match.jpg) | ![Frame 3, Frontier scan](examples/frame-03-fuji.jpg) |
+| [![03 · Atrium, Emulsion Strip Auto](examples/tu89-atrium-auto.jpg)](examples/tu89-atrium-auto.jpg) | [![03 · Atrium, Emulsion Match Lab Scan](examples/tu89-atrium-match.jpg)](examples/tu89-atrium-match.jpg) | [![03 · Atrium, Frontier SP-3000](examples/sp3000-atrium.jpg)](examples/sp3000-atrium.jpg) |
+| [![04 · Café, Emulsion Strip Auto](examples/tu89-cafe-auto.jpg)](examples/tu89-cafe-auto.jpg) | [![04 · Café, Emulsion Match Lab Scan](examples/tu89-cafe-match.jpg)](examples/tu89-cafe-match.jpg) | [![04 · Café, Frontier SP-3000](examples/sp3000-cafe.jpg)](examples/sp3000-cafe.jpg) |
+| [![05 · Park, Emulsion Strip Auto](examples/tu89-park-auto.jpg)](examples/tu89-park-auto.jpg) | [![05 · Park, Emulsion Match Lab Scan](examples/tu89-park-match.jpg)](examples/tu89-park-match.jpg) | [![05 · Park, Frontier SP-3000](examples/sp3000-park.jpg)](examples/sp3000-park.jpg) |
 
-Both Emulsion columns use the same Epson Scan 2 TIFF. Only the middle column uses the lab JPEG on the right to estimate orientation, exposure, contrast, saturation and balance. The pictures face the same way, with small differences in framing. To try this optional workflow, select **Recipe → Match Lab Scan…**, supply the same photograph and use *Undo Match* to revert.
+**03 · Atrium** was scanned in a V850 holder at notch 2. **04 · Café** and **05 · Park** come from the [five-frame strip under raised ANR glass](#automatic-and-manual-color). The numbers are printed on the film. The corresponding Frontier files are `000006`, `000041` and `000042`.
+
+Each row uses the same negative capture and crop for both Emulsion exports, with sharpening and dust removal off. **Strip Auto** balances each strip using the negatives alone. **Match Lab Scan** fits the individual negative to the JPEG on the right. The Frontier scans have slightly different framing. To try it, choose **Recipe → Match Lab Scan…** and open a lab scan of the same photograph. *Undo Match* restores your previous settings.
+
+**Earlier measurements.** The tables below compare separate test runs, including the [original 1,200 dpi Epson Scan 2 examples](examples/Frontier.adoc). Their test IDs **01**, **02** and **03** mean Atrium, Café and Park respectively. The scores belong to those runs.
 
 <details>
 <summary>Color and lightness · median ΔE76 on the common frame interior</summary>
@@ -494,7 +505,7 @@ For Intel use `make intel` and `.build/intel/Emulsion.app`. For both architectur
 
 Emulsion runs `scanimage` with the `epson2` backend as a separate native process. The DMG and all app ZIPs include it. A source build without a bundled helper looks for a native Homebrew installation (`brew install sane-backends`). Infrared support varies by build.
 
-Extract the [matching scanner source archive](https://github.com/hoangperry/Emulsion/releases/download/v0.9.0/Emulsion-0.9.0-scanner-source.zip). It includes SANE Backends 1.4.0, libusb 1.0.30, their licenses and the [build script](config/build-scanner.sh). From the Emulsion repository, point the first argument at the directory containing both upstream archives.
+Extract the [matching scanner source archive](https://github.com/hoangperry/Emulsion/releases/download/v0.9.1/Emulsion-0.9.1-scanner-source.zip). It includes SANE Backends 1.4.0, libusb 1.0.30, their licenses and the [build script](config/build-scanner.sh). From the Emulsion repository, point the first argument at the directory containing both upstream archives.
 
 ```sh
 bash config/build-scanner.sh "/absolute/path/to/scanner-source" "$PWD/.build/scanner"

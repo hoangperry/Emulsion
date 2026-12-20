@@ -1,15 +1,37 @@
 import SwiftUI
 
+enum SlideMark {
+  // The toolbar uses a top-left origin. Print headers flip their own coordinate system.
+  static func draw(in context: CGContext, size: CGFloat, ink: CGColor) {
+    context.saveGState()
+    defer { context.restoreGState() }
+    context.scaleBy(x: size / 100, y: size / 100)
+    let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+    let window = CGRect(x: 14, y: 20, width: 72, height: 48)
+    context.addPath(CGPath(roundedRect: frame, cornerWidth: 13, cornerHeight: 13, transform: nil))
+    context.clip()
+    context.addRect(CGRect(x: 0, y: 0, width: 100, height: 80))
+    context.addPath(CGPath(roundedRect: window, cornerWidth: 3, cornerHeight: 3, transform: nil))
+    context.setFillColor(ink)
+    context.fillPath(using: .evenOdd)
+    context.setFillColor(CGColor(srgbRed: 0.84, green: 0.26, blue: 0.125, alpha: 1))
+    context.fill(CGRect(x: 0, y: 86, width: 100, height: 14))
+  }
+}
+
 struct Brand: View {
+  var size: CGFloat = 20
+
   var body: some View {
-    HStack(spacing: 9) {
-      HStack(spacing: 2) {
-        ForEach(0..<3) { i in
-          RoundedRectangle(cornerRadius: 1).fill(amber.opacity(1 - 0.26 * Double(i)))
-            .frame(width: 5, height: 17)
+    HStack(spacing: size * 0.32) {
+      Canvas { graphics, bounds in
+        graphics.withCGContext { context in
+          SlideMark.draw(in: context, size: bounds.width, ink: CGColor(gray: 0.96, alpha: 1))
         }
-      }.rotationEffect(.degrees(12)).accessibilityHidden(true)
-      Text("EMULSION").tracking(2.4).font(.system(size: 13, weight: .bold))
+      }
+      .frame(width: size, height: size).accessibilityHidden(true)
+      Text(verbatim: "Emulsion").font(.custom("HelveticaNeue-Bold", fixedSize: size * 0.91))
+        .tracking(-size * 0.035)
     }.fixedSize()
   }
 }
@@ -132,12 +154,11 @@ struct Welcome: View {
     VStack(spacing: 0) {
       rail
       VStack(spacing: 15) {
-        Text(tr("Quét và mở phim", "Scan and open film"))
-          .font(.system(size: 40, weight: .medium, design: .serif))
+        Brand(size: 56).padding(.bottom, 10)
         Text(
           tr(
-            "Mở âm bản hoặc quét phim 35 mm, 120, 4×5 và 8×10.",
-            "Open a negative or scan 35 mm, 120, 4×5 and 8×10 film.")
+            "Mở bản quét hoặc quét phim 35 mm, 120, 4×5 và 8×10.",
+            "Open a scan or capture 35 mm, 120, 4×5 and 8×10 film.")
         )
         .foregroundStyle(.secondary)
         HStack(spacing: 12) {

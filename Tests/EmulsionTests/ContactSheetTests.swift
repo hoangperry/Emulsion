@@ -92,6 +92,30 @@ struct ContactSheetTests {
     #expect(bitmap.pixelsWide >= Int(size.width))
   }
 
+  @Test(arguments: [ContactSheet.Style.classic, .filmstrip], [false, true])
+  func slideMarkKeepsAnOpenWindowAndColoredFoot(style: ContactSheet.Style, negative: Bool) throws {
+    let sheet = try ContactSheet(
+      strip: strip, frames: [frame], edits: [Adjust()], indices: [0],
+      negative: negative, style: style)
+    let page = try sheet.render(title: "Proof")
+    let data = try #require(page.dataProvider?.data)
+    let top = style == .classic ? 88 : 55
+    let left = Int(ContactSheetLayout.margin)
+    try withExtendedLifetime(data) {
+      let bytes = try #require(CFDataGetBytePtr(data))
+      func sample(_ x: Int, _ y: Int) -> SIMD3<Int> {
+        let offset = (top + y) * page.bytesPerRow + (left + x) * 4
+        return SIMD3(Int(bytes[offset]), Int(bytes[offset + 1]), Int(bytes[offset + 2]))
+      }
+      let paper = sample(-10, 28)
+      #expect(sample(28, 28) == paper)
+      #expect(abs(sample(4, 28).y - paper.y) > 130)
+      let stripe = sample(28, 51)
+      #expect(stripe.x - stripe.y > 75)
+      #expect(sample(28, 4).x - sample(28, 4).y < 30)
+    }
+  }
+
   @Test(arguments: [1, 2, 3, 4, 5, 6, 7, 15, 36, 64])
   func layoutKeepsEveryPhotoInsideThePage(count: Int) throws {
     let aspects: [CGFloat] = [0.01, 0.64, 1.55, 1, 20]

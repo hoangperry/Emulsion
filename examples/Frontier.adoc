@@ -1,5 +1,7 @@
 = Emulsion 0.2 · Đối chiếu màu với Frontier SP-3000
 
+Đây là lần thử cũ ở 1.200 dpi. Xem link:../README.md#automatic-conversion-and-reference-matching[bản quét mới ở 2.400 dpi, Transparency Unit, focus 89] để đối chiếu chi tiết.
+
 Ba khung phim 35 mm được quét trên Epson GT-X900 (V700) bằng Epson Scan 2 và lưu chung trong TIFF RGB 16 bit mỗi kênh.
 Emulsion tự căn dải phim, tách khung và bù độ sáng theo từng cột. Nhấp vào ảnh để xem bản 900 px.
 

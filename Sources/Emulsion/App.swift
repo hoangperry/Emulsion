@@ -162,8 +162,10 @@ struct Workspace: View {
 
   private var header: some View {
     HStack(spacing: 15) {
-      Brand()
-      Divider().frame(height: 17)
+      if studio.strip != nil {
+        Brand()
+        Divider().frame(height: 17)
+      }
       Text(studio.source?.lastPathComponent ?? "GT-X900  /  V700")
         .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).font(.callout)
       Spacer(minLength: 0)
