@@ -50,6 +50,50 @@ struct WhiteFrameTests {
     #expect((30...60).contains(full.height - 2360))
   }
 
+  @Test func visibleDarkFilmTransitionsFollowTheAsymmetricGate() throws {
+    let image = Raster(
+      width: 1750, height: 1180, pixels: Array(repeating: 4000, count: 1750 * 1180 * 3))
+    let print = try WhiteFrame.render(image)
+    try checkInterior(image, print)
+    // The lab JPEGs have a narrower left recess and a wider upper right shoulder.
+    // Sample medians at half scale so grain cannot move a whole rail.
+    func width(_ fraction: Double, fromRight: Bool = false) -> Int {
+      let center = Int(Double(print.height) * fraction)
+      return ((center - 16)...(center + 16)).map { y in
+        (0..<24).first { offset in
+          let x = fromRight ? print.width - 1 - offset : offset
+          return print.pixels[(y * print.width + x) * 3 + 1] < 32000
+        } ?? 24
+      }.sorted()[16]
+    }
+    #expect((6...8).contains(width(0.1)))
+    #expect((2...3).contains(width(0.5)))
+    #expect((10...12).contains(width(0.9)))
+    #expect((13...16).contains(width(0.1, fromRight: true)))
+    #expect((7...9).contains(width(0.5, fromRight: true)))
+    #expect((9...11).contains(width(0.9, fromRight: true)))
+  }
+
+  @Test func filmTintVariesAlongTheRimAndFadesNearHighlights() throws {
+    let width = 1750
+    var pixels = [UInt16](repeating: 4000, count: width * 1180 * 3)
+    for index in pixels.indices where (index / 3) % width >= width / 2 {
+      pixels[index] = 64000
+    }
+    let image = Raster(width: width, height: 1180, pixels: pixels)
+    let result = try WhiteFrame.render(image)
+    try checkInterior(image, result)
+    func tint(_ x: Int) -> Int {
+      let i = (7 * result.width + x) * 3
+      return (Int(result.pixels[i]) - Int(result.pixels[i + 2])) / 257
+    }
+    let shadow = (50..<450).map(tint).sorted()
+    let highlight = (1100..<1500).map(tint).sorted()
+    #expect(shadow[360] - shadow[40] > 20)
+    #expect(shadow[200] > 35)
+    #expect(abs(highlight[200]) < 12)
+  }
+
   @Test func paleMarginHasAnUnevenWarmTransitionIntoDarkFilm() throws {
     let original = Raster(
       width: 1750, height: 1180, pixels: Array(repeating: 4000, count: 1750 * 1180 * 3))
