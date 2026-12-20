@@ -2,7 +2,7 @@
 
 Emulsion is a native macOS app for scanning 35 mm film with the **Epson Perfection V700 Photo (GT-X900)**. Scan a strip over USB or open an existing TIFF. Emulsion straightens the strip, detects frames, and converts color negatives to positives. Adjust each frame and export the whole strip as 16-bit TIFFs, JPEGs or both.
 
-**[Download Emulsion 0.8.0](https://github.com/hoangperry/Emulsion/releases/tag/v0.8.0)** for macOS 14 or later. Choose [Apple silicon (ARM64)](https://github.com/hoangperry/Emulsion/releases/download/v0.8.0/Emulsion-0.8.0-arm64.zip), [Intel](https://github.com/hoangperry/Emulsion/releases/download/v0.8.0/Emulsion-0.8.0-x86_64.zip) or [Universal](https://github.com/hoangperry/Emulsion/releases/download/v0.8.0/Emulsion-0.8.0-universal.zip). The builds run natively, use ad-hoc signatures and have no Apple notarization. [macOS may block the first launch](https://support.apple.com/en-us/102445).
+**[Download Emulsion 0.8.1](https://github.com/hoangperry/Emulsion/releases/tag/v0.8.1)** for macOS 14 or later. Choose [Apple silicon (ARM64)](https://github.com/hoangperry/Emulsion/releases/download/v0.8.1/Emulsion-0.8.1-arm64.zip), [Intel](https://github.com/hoangperry/Emulsion/releases/download/v0.8.1/Emulsion-0.8.1-x86_64.zip) or [Universal](https://github.com/hoangperry/Emulsion/releases/download/v0.8.1/Emulsion-0.8.1-universal.zip). The builds run natively, use ad-hoc signatures and have no Apple notarization. [macOS may block the first launch](https://support.apple.com/en-us/102445).
 
 ## From negative to contact sheet
 
@@ -85,7 +85,7 @@ On an **Intel Mac**, replace the last two commands with `make intel` and `open .
 <details>
 <summary>Build the bundled scanner helper from source</summary>
 
-Extract the [matching scanner source archive](https://github.com/hoangperry/Emulsion/releases/download/v0.8.0/Emulsion-0.8.0-scanner-source.zip). It includes SANE Backends 1.4.0, libusb 1.0.30, their licenses and the [build script](config/build-scanner.sh). From the Emulsion repository, point the first argument at the directory containing both upstream archives.
+Extract the [matching scanner source archive](https://github.com/hoangperry/Emulsion/releases/download/v0.8.1/Emulsion-0.8.1-scanner-source.zip). It includes SANE Backends 1.4.0, libusb 1.0.30, their licenses and the [build script](config/build-scanner.sh). From the Emulsion repository, point the first argument at the directory containing both upstream archives.
 
 ```sh
 bash config/build-scanner.sh "/absolute/path/to/scanner-source" "$PWD/.build/scanner"
@@ -189,7 +189,7 @@ The simulation follows the slightly tilted edges, shallow side notches and warm 
 
 **To reuse adjustments on another strip**, open *Profiles → Film Presets…*. Start from *Current Edit*, try *Neutral*, *Soft Sun*, *Vivid* or *Monochrome*, or choose *Import JSON…*. Check *Film input* and the before-and-after preview, then apply to *Current Frame* or *Selected*. Each frame keeps its crop, orientation and film base sample. Use *Export New JSON…* to save the preset under a new filename. Load strip recipes through *Recipe* and reusable presets through *Profiles*.
 
-**To print a roll**, press **⌘P** or choose *Profiles → Contact Sheet…*. Choose *All* or *Selected* and enter a title. *Filmstrip* keeps a consistent scale from row to row, with a shorter strip at the end when needed. The simulated full-frame strip uses a 1.3 mm gap between exposures, based on the five-frame scan above. Its edge markings are printed softly. *Classic* arranges the photos with captions.
+**To print a roll**, press **⌘P** or choose *Profiles → Contact Sheet…*. Choose *All* or *Selected* and enter a title. *Filmstrip* keeps a consistent scale from row to row, with a shorter strip at the end when needed. The simulated full-frame strip uses a 1.3 mm gap between exposures, based on the five-frame scan above. On simulated positive strips, the film name and frame numbers have soft edges and appear slightly brighter than the DX barcode. *Classic* arranges the photos with captions.
 
 - **Fit scans** sizes the page to the chosen frames. **Full roll · 40** reserves places for full frames 1–40. For half frames, choose *Fit scans*. Set *First frame* to the number on the first exposure of the strip, even when you select only part of it. Ascending starts at the top left with 1. Descending starts there with 40. If any selected number falls outside the roll, change the starting number or use *Fit scans*.
 - **Positive** keeps negative scans in strip orientation in both *Fit scans* and *Full roll*. The sheet ignores 90° edits made to individual photos. Choose *Rotate photos 180°* to turn the pictures without changing their order or numbering. Individual image exports retain your edits.
@@ -432,7 +432,7 @@ On an M4 Pro, Emulsion 0.2 straightened the strip, detected frames, and correcte
 
 Run `make test` for the test suite and code coverage. Tests that require private scans are skipped when those files are unavailable. Install SwiftLint with `brew install swiftlint`, then run `make lint` to check formatting and style. See the [Makefile](Makefile) for all build targets.
 
-Emulsion 0.8.0 passed **257 tests in 32 suites** on Apple silicon with the scan fixtures available. Line coverage in `Sources/Emulsion` was 86.93% (14,894 of 17,134). Lint reported no violations. All three bundles passed architecture and ad-hoc signature checks. The Intel build was cross-compiled and still needs testing on Intel hardware.
+Emulsion 0.8.1 passed **258 tests in 32 suites** on Apple silicon with the scan fixtures available. Line coverage in `Sources/Emulsion` was 86.93% (14,900 of 17,140). Lint reported no violations. All three bundles passed architecture and ad-hoc signature checks. The Intel build was cross-compiled and still needs testing on Intel hardware.
 
 We replayed three saved V700 previews at 75 and 150 dpi. Each produced six regions. The last region was partial on both loose-glass scans and complete on the V850 holder scan. On the 2,400 dpi strip, the edge reader identified **KODAK PRO 100**, DX **96-15**, reversed order and a starting frame of **04**. Nine valid barcodes and four matching frame numbers supported the reading. Two repeat scans of the same area aligned within one pixel, with no clipped samples to recover.
 

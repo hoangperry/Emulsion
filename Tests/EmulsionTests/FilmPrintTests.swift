@@ -113,6 +113,27 @@ struct FilmPrintTests {
     #expect(reverse.compactMap(\.code.tick) == [9, 8, 7])
   }
 
+  @Test func positiveLettersStandOutFromTheDXTrack() throws {
+    let sheet = try proof(negative: false)
+    let label = FilmLabel(stock: "KODAK PRO 100", first: 4, dxCode: "96-15")
+    let page = try sheet.render(title: "", label: label)
+    let data = try #require(page.dataProvider?.data)
+    let pixels = try #require(CFDataGetBytePtr(data))
+    let band = try #require(sheet.layout.strips.first)
+    let pitch = sheet.layout.pitch
+    let row = Int(band.minY + 0.18 * pitch) * page.bytesPerRow
+    func peakGreen(_ range: Range<Int>) -> Int {
+      range.map { Int(pixels[row + (Int(band.minX) + $0) * 4 + 1]) }.max() ?? 0
+    }
+    let stock = peakGreen(Int(0.3 * pitch)..<Int(5 * pitch))
+    let number = peakGreen(Int(6.5 * pitch)..<Int(8 * pitch))
+    let clock = Int(band.maxY - 0.45 * pitch) * page.bytesPerRow
+    let track = Int(pixels[clock + Int(band.minX + 3.9 * pitch) * 4 + 1])
+    #expect((120...132).contains(track))
+    #expect((15...30).contains(stock - track))
+    #expect((15...30).contains(number - track))
+  }
+
   @Test func stockAndClockTrackMatchTheRebateWithoutInkingTheHoles() throws {
     let sheet = try proof(negative: true)
     let label = FilmLabel(stock: "KODAK PRO 100", first: 4, dxCode: "96-15")

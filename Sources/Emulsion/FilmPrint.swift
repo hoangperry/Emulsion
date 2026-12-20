@@ -167,13 +167,16 @@ extension ContactSheetPrint {
     let dark = CGColor(srgbRed: 0.16, green: 0.066, blue: 0.085, alpha: 1)
     let light = CGColor(srgbRed: 1, green: 0.75, blue: 0.44, alpha: 1)
     let ink = negative && (base?.green ?? 36500) > 16000 ? dark : light
+    let letteringOpacity: CGFloat = negative ? 0.68 : 0.76
     layer.setFillColor(ink)
+    // Keep the positive DX track and arrows at 64% after compositing.
+    if !negative { layer.setAlpha(0.64 / letteringOpacity) }
     let edge = EdgeImprint(context: layer, pitch: step, ink: ink, descending: label.descending)
     edge.draw(tile, previous: previous, label: label)
     guard let codes = layer.makeImage() else { throw CocoaError(.fileWriteUnknown) }
     context.saveGState()
     context.interpolationQuality = .medium
-    context.setAlpha(negative ? 0.68 : 0.64)
+    context.setAlpha(letteringOpacity)
     let area = CGRect(
       x: cell.minX, y: CGFloat(context.height) - cell.maxY, width: cell.width, height: cell.height)
     // The clock track extends slightly beyond the outer ends of the holes.
@@ -268,9 +271,12 @@ private struct EdgeImprint {
     let length = max(1, CTLineGetTypographicBounds(line, nil, nil, nil))
     let stretch = min(stock ? 1.06 : 1.38, width * pitch / length)
     let offset = stock ? (descending ? length * stretch : 0) : length * stretch / 2
+    context.saveGState()
+    context.setAlpha(1)
     context.textMatrix = CGAffineTransform(scaleX: stretch, y: 1)
     context.textPosition = CGPoint(x: x(position) - offset, y: baseline * pitch)
     CTLineDraw(line, context)
+    context.restoreGState()
   }
 
   private func barcode(label: FilmLabel, tick: Int, cut: CGFloat) {
