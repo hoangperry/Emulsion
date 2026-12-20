@@ -36,6 +36,11 @@ struct ProofRoll: Sendable {
         stock.isEmpty || label.stock.isEmpty
           || stock.caseInsensitiveCompare(label.stock) == .orderedSame
       else { throw Problem.stock }
+      if let known = label.dxCode, let code = incoming.dxCode,
+        code.compare(known, options: .numeric) != .orderedSame
+      {
+        throw Problem.stock
+      }
       let taken = Set(entries.flatMap(\.numbers))
       if let conflict = numbers.first(where: taken.contains) { throw Problem.overlap(conflict) }
     }
@@ -43,7 +48,7 @@ struct ProofRoll: Sendable {
     let anchor = FilmLabel(
       stock: label.stock.isEmpty ? stock : label.stock, first: descending ? 40 : 1,
       descending: descending, firstA: incoming.firstA, format: incoming.format,
-      dxCode: incoming.dxCode)
+      dxCode: label.dxCode ?? incoming.dxCode)
     let entry = Entry(name: name, numbers: numbers, proof: proof)
     return Self(entries: entries + [entry], label: anchor)
   }
@@ -78,8 +83,8 @@ struct ProofRoll: Sendable {
           "Frame \(number) is taken. Change First frame or remove the earlier strip.")
       case .stock:
         tr(
-          "Tên phim khác với cuộn đang ghép. Kiểm tra lại tên phim.",
-          "The film stock differs from the roll. Check Film stock.")
+          "Tên phim hoặc mã DX khác với cuộn đang ghép. Kiểm tra lại thông tin phim.",
+          "The film stock or DX code differs from the roll. Check the film details.")
       case .appearance:
         tr(
           "Chọn cùng loại bản in và kiểu viền như các dải đã ghép.",

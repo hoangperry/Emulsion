@@ -58,14 +58,17 @@ func scannerFullArea(dpi: Int) throws {
   #expect(!process.isRunning)
 }
 
-@Test func scannerCancellationStopsChild() async throws {
+@Test(arguments: [50, 100, 150])
+func scannerCancellationStopsChild(delay: Int) async throws {
   let process = Process()
   process.executableURL = URL(fileURLWithPath: "/bin/sleep")
   process.arguments = ["10"]
   let task = Task { try await Scanner.run(process, timeout: .seconds(5)) }
-  try await Task.sleep(for: .milliseconds(100))
+  try await Task.sleep(for: .milliseconds(delay))
+  let started = ContinuousClock.now
   task.cancel()
   await #expect(throws: CancellationError.self) { try await task.value }
+  #expect(ContinuousClock.now - started < .seconds(6))
   #expect(!process.isRunning)
 }
 

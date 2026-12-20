@@ -26,7 +26,11 @@ enum RenderPool {
             i,
             Preview(
               image: try RasterIO.cgImage(buffer),
-              histogram: measure && i == 0 ? Histogram(buffer) : nil)
+              histogram: measure && i == 0
+                ? Histogram(
+                  buffer,
+                  area: FilmBorder(strip, frame: frames[i], edit: edits[i]).histogramArea(
+                    in: buffer, edit: edits[i])) : nil)
           )
         }
       }

@@ -44,6 +44,7 @@ enum ReferenceMatch {
     var result = try grade(left, right, base: base)
     result.turns = match.orientation % 4
     result.mirrored = match.orientation >= 4
+    result.fullBorder = adjust.fullBorder
     result.dust = adjust.dust
     result.sharpness = adjust.sharpness
     result.radius = adjust.radius

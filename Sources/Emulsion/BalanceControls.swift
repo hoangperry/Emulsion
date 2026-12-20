@@ -11,7 +11,7 @@ struct AutoUndo {
 extension Studio {
   var dimensions: String {
     guard frames.indices.contains(index) else { return "" }
-    let area = frames[index].rect.integral
+    let area = strip?.outputRect(frames[index], edit: adjust) ?? frames[index].rect.integral
     let rotated = !adjust.turns.isMultiple(of: 2)
     let width = Int(rotated ? area.height : area.width)
     let height = Int(rotated ? area.width : area.height)

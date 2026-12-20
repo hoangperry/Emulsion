@@ -12,7 +12,8 @@ enum ColorEngine {
   private static let white = 65535.0
 
   static func render(
-    _ strip: Strip, frame: Frame, adjust: Adjust, maxSide: Int, averageArea: Bool = false
+    _ strip: Strip, frame: Frame, adjust: Adjust, maxSide: Int, averageArea: Bool = false,
+    sampleArea: CGRect? = nil
   ) throws -> Raster {
     let image = strip.image
     guard image.hasValidDimensions, adjust.isValid, maxSide >= 0,
@@ -21,15 +22,20 @@ enum ColorEngine {
       frame.rect.maxX.isFinite, frame.rect.maxY.isFinite
     else { throw CocoaError(.fileReadCorruptFile) }
     let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
-    let area = frame.rect.integral.intersection(bounds)
-    guard !area.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+    let geometry = FilmBorder(strip, frame: frame, edit: adjust)
+    let area = geometry.output
+    let sample = (sampleArea ?? geometry.sample).integral.intersection(bounds).intersection(area)
+    guard !area.isEmpty, !sample.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
     let scale = maxSide > 0 ? min(1, Double(maxSide) / max(area.width, area.height)) : 1
     let w = max(1, Int((area.width * scale).rounded()))
     let h = max(1, Int((area.height * scale).rounded()))
     let rotation = (adjust.turns % 4 + 4) % 4
     let width = rotation % 2 == 0 ? w : h
     let height = rotation % 2 == 0 ? h : w
-    let table = try conversionTable(strip, area: area, adjust: adjust)
+    let source =
+      geometry.isolateBalance
+      ? Strip(image: image, frames: [Frame(rect: sample)]) : strip
+    let table = try conversionTable(source, area: sample, adjust: adjust)
     let grade = Grade(adjust)
     let levels = levelTable(adjust)
     var output = [UInt16](repeating: 0, count: w * h * 3)

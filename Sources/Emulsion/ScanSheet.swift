@@ -39,7 +39,9 @@ struct ScanSheet: View {
     .sheet(isPresented: $calibration) { CalibrationPanel(studio: studio) }
     .sheet(isPresented: $contacts) { PreviewPanel(studio: studio) }
     .sheet(item: $studio.scanPair) { pair in
-      PassPanel(studio: studio, first: pair.first, second: pair.second, mode: pair.mode)
+      PassPanel(
+        studio: studio, first: pair.first, second: pair.second, mode: pair.mode,
+        fullBorder: pair.fullBorder)
     }
   }
 
@@ -71,13 +73,20 @@ struct ScanSheet: View {
       }
       .frame(width: 316, height: 390)
       .padding(.vertical, 11)
-      Text(mountHint)
-        .font(.callout).foregroundStyle(.secondary)
+      Text(borderClipped ? FullBorderScan.clippedHint : mountHint)
+        .font(.callout).foregroundStyle(borderClipped ? amber : Color.secondary)
         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
     }
     .padding(.horizontal, 20)
     .frame(width: 386, height: 520)
     .background(Color(white: 0.055))
+  }
+
+  private var borderClipped: Bool {
+    guard studio.scanFullBorder else { return false }
+    if studio.fullBorderScan(for: studio.region)?.truncated == true { return true }
+    return studio.candidates.count > 1
+      && studio.candidates.contains { studio.fullBorderScan(for: $0)?.truncated == true }
   }
 
   private var mountingGuide: some View {
@@ -152,6 +161,7 @@ struct ScanSheet: View {
   }
 
   private func bed(_ image: CGImage) -> some View {
+    let area = studio.scanArea(for: studio.region)
     let factor = min(308 / Double(image.width), 380 / Double(image.height))
     let scale = factor * Double(studio.boardDPI) / 25.4
     let size = CGSize(width: Double(image.width) * factor, height: Double(image.height) * factor)
@@ -160,14 +170,14 @@ struct ScanSheet: View {
         ZStack(alignment: .topLeading) {
           Color.clear
           ForEach(studio.candidates.indices, id: \.self) { i in
-            let rect = studio.candidates[i]
+            let rect = studio.scanArea(for: studio.candidates[i])
             Rectangle().stroke(.cyan, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
               .frame(width: rect.width * scale, height: rect.height * scale)
               .offset(x: rect.minX * scale, y: rect.minY * scale)
           }
           Rectangle().stroke(amber, lineWidth: 2)
-            .frame(width: studio.region.width * scale, height: studio.region.height * scale)
-            .offset(x: studio.region.minX * scale, y: studio.region.minY * scale)
+            .frame(width: area.width * scale, height: area.height * scale)
+            .offset(x: area.minX * scale, y: area.minY * scale)
         }
       }.contentShape(Rectangle()).gesture(
         DragGesture(minimumDistance: 2).onChanged { drag in

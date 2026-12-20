@@ -108,7 +108,7 @@ enum ExportFormat: Sendable {
   private(set) var rendered: Snapshot?
   var canInspect: Bool {
     guard frames.indices.contains(index) else { return false }
-    let rect = frames[index].rect.integral
+    let rect = strip?.outputRect(frames[index], edit: adjust) ?? frames[index].rect.integral
     return !rect.isEmpty && rect.width * rect.height <= 32_000_000
   }
   var nativeReady: Bool { snapshot.actualPixels && rendered == snapshot }
@@ -122,6 +122,8 @@ enum ExportFormat: Sendable {
   var pendingImage: URL?
   var pendingCamera = false
   var pendingEdges = true
+  var pendingFullBorder = false
+  var scanFullBorder = false
   var cameraNegative = false
   var allowEdgeReading = true
   var edgeReading: EdgeReading?
@@ -187,17 +189,19 @@ enum ExportFormat: Sendable {
     if panel.runModal() == .OK, let url = panel.url { openWhenReady(url) }
   }
   func load(
-    _ url: URL, recipe: URL? = nil, cameraNegative: Bool = false, allowEdgeReading: Bool = true
+    _ url: URL, recipe: URL? = nil, cameraNegative: Bool = false, allowEdgeReading: Bool = true,
+    fullBorder: Bool = false
   ) {
     start(tr("Đang tách khung", "Detecting frames")) {
       try await self.install(
-        url, cameraNegative: cameraNegative, allowEdgeReading: allowEdgeReading)
+        url, cameraNegative: cameraNegative, allowEdgeReading: allowEdgeReading,
+        fullBorder: fullBorder)
       if let recipe { try await self.applyRecipe(recipe) }
     }
   }
   func install(
     _ url: URL, cameraNegative: Bool = false, restoring: LibraryStrip? = nil,
-    allowEdgeReading: Bool = true
+    allowEdgeReading: Bool = true, fullBorder: Bool = false
   ) async throws {
     let raw = CameraImport.isRaw(url)
     let camera = raw || (restoring?.cameraNegative ?? cameraNegative)
@@ -218,7 +222,9 @@ enum ExportFormat: Sendable {
       return strip
     }
     try Task.checkCancellation()
-    let startingGrade = Adjust(negative: !positive, autoColor: positive ? nil : true)
+    let startingGrade = Adjust(
+      negative: !positive, autoColor: positive ? nil : true,
+      fullBorder: !positive && fullBorder ? true : nil)
     let initial = Array(repeating: startingGrade, count: roll.frames.count)
     let images = try await RenderPool.thumbnails(roll, frames: roll.frames, edits: initial)
     try Task.checkCancellation()

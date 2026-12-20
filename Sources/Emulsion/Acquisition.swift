@@ -1,6 +1,18 @@
 import SwiftUI
 
 extension Studio {
+  func fullBorderScan(for region: CGRect) -> FullBorderScan? {
+    let bed = previewRaster.map {
+      let unit = 25.4 / Double(boardDPI)
+      return CGRect(x: 0, y: 0, width: Double($0.width) * unit, height: Double($0.height) * unit)
+    }
+    return FullBorderScan(region, mount: mount, bed: bed)
+  }
+
+  func scanArea(for region: CGRect) -> CGRect {
+    scanFullBorder ? fullBorderScan(for: region)?.area ?? .zero : region
+  }
+
   func capturePreviewFrames(_ regions: [CGRect]) {
     capture(preview: false, batch: regions.count > 1, selection: regions)
   }
@@ -10,7 +22,13 @@ extension Studio {
     let mount = self.mount
     let resolution = preview ? previewDPI : dpi
     let brightness = preview ? 0 : scanBrightness
-    let regions = selection ?? (batch ? candidates : [region])
+    let fullBorder = !preview && scanFullBorder
+    if fullBorder && mount == .holder {
+      error = FullBorderScan.holderHint
+      return
+    }
+    // Proof selections are already expanded and projected onto the bed.
+    let regions = selection ?? (batch ? candidates : [region]).map { scanArea(for: $0) }
     let focus = calibrationFocus
     guard let destinations = scanFiles(preview: preview, regions: regions) else { return }
     error = nil
@@ -29,13 +47,8 @@ extension Studio {
       try await self.quitMonitorIfRequested()
       for (i, file) in destinations.enumerated() {
         try Task.checkCancellation()
-        let label =
-          preview
-          ? tr("Xem trước", "Preview")
-          : tr(
-            "Đang quét dải \(i+1)/\(destinations.count)",
-            "Scanning strip \(i+1)/\(destinations.count)")
-        self.status = "\(label) · \(resolution) dpi"
+        self.status = Self.scanProgress(
+          preview: preview, index: i, total: destinations.count, dpi: resolution)
         try await Scanner.capture(
           to: file, dpi: resolution, rect: preview ? nil : regions[i], preview: preview,
           brightness: brightness, mount: mount, focus: focus)
@@ -47,15 +60,28 @@ extension Studio {
       if brightness != 0 { self.elapsed += " · TIFF \(brightness)" }
       if preview {
         try await self.usePreview(destinations[0], dpi: resolution)
-      } else if self.source != nil {
-        self.openWhenReady(destinations[0], allowEdgeReading: mount != .holder)
-        self.scanning = false
       } else {
-        self.status = tr("Đang tách khung", "Detecting frames")
-        try await self.install(destinations[0], allowEdgeReading: mount != .holder)
-        self.scanning = false
+        try await self.openCapture(destinations[0], mount: mount, fullBorder: fullBorder)
       }
     }
+  }
+
+  private func openCapture(_ file: URL, mount: ScanMount, fullBorder: Bool) async throws {
+    if source != nil {
+      openWhenReady(file, allowEdgeReading: mount != .holder, fullBorder: fullBorder)
+    } else {
+      status = tr("Đang tách khung", "Detecting frames")
+      try await install(file, allowEdgeReading: mount != .holder, fullBorder: fullBorder)
+    }
+    scanning = false
+  }
+
+  private static func scanProgress(preview: Bool, index: Int, total: Int, dpi: Int) -> String {
+    let label =
+      preview
+      ? tr("Xem trước", "Preview")
+      : tr("Đang quét dải \(index+1)/\(total)", "Scanning strip \(index+1)/\(total)")
+    return "\(label) · \(dpi) dpi"
   }
 
   private func clearPreview() {
@@ -69,6 +95,7 @@ extension Studio {
 
   func resetForMount(defaults: UserDefaults = .standard) {
     clearPreview()
+    if mount == .holder { scanFullBorder = false }
     error = nil
     dpi = mount == .glass ? 1200 : 2400
     let profile = CalibrationProfile.load(mount: mount, defaults: defaults)

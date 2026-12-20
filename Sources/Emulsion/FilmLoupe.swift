@@ -2,7 +2,7 @@ import SwiftUI
 
 enum LoupeGeometry {
   static func original(_ edit: Adjust) -> Adjust {
-    Adjust(turns: edit.turns, mirrored: edit.mirrored, negative: false)
+    Adjust(turns: edit.turns, mirrored: edit.mirrored, negative: false, fullBorder: edit.fullBorder)
   }
 
   static func point(_ position: CGPoint, size: CGSize, in canvas: CGSize) -> CGPoint? {
@@ -133,7 +133,8 @@ struct FilmLoupePanel: View {
     let frame = studio.frames[index]
     let edit = studio.edits[index]
     let settings = negative ? LoupeGeometry.original(edit) : edit
-    let limit = frame.rect.width * frame.rect.height > 32_000_000 ? 5600 : 0
+    let area = strip.outputRect(frame, edit: settings)
+    let limit = area.width * area.height > 32_000_000 ? 5600 : 0
     do {
       let image = try await Emulsion.background {
         try RasterIO.cgImage(

@@ -31,16 +31,25 @@ struct EdgeBand {
 
   init?(_ strip: Strip, side: Int) {
     let image = strip.image
-    let along = image.width > image.height
     guard let area = strip.frames.first?.rect else { return nil }
-    let diameter = (along ? area.height : area.width) / 0.666
-    let center = along ? area.midY : area.midX
+    let single =
+      strip.frames.count == 1 && strip.singleHorizontal != nil
+      && strip.singleBorder != nil
+    let along = single ? strip.singleHorizontal == true : image.width > image.height
+    let border = single ? strip.singleBorder : nil
+    let diameter =
+      border.map { along ? $0.height : $0.width }
+      ?? (along ? area.height : area.width) / 0.666
+    let center =
+      border.map { along ? $0.midY : $0.midX }
+      ?? (along ? area.midY : area.midX)
     let outer = Int(center - CGFloat(side) * floor(diameter / 2)) - (side == 1 ? 0 : 1)
     let spacing = max(1, Int((diameter / 1650).rounded()))
-    let w = max(image.width, image.height) / spacing
+    let w = (along ? image.width : image.height) / spacing
     let h = Int(diameter * 0.06) / spacing
     let end = outer + side * (h - 1) * spacing
-    guard h >= 16, min(outer, end) >= 0, max(outer, end) < min(image.width, image.height),
+    let cross = along ? image.height : image.width
+    guard h >= 16, min(outer, end) >= 0, max(outer, end) < cross,
       w > h, w <= 8_000_000 / h
     else { return nil }
     func green(_ x: Int, _ y: Int) -> Int {
@@ -121,10 +130,14 @@ enum EdgeReader {
     let image = strip.image
     let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
     let reference = frames.firstIndex(where: { !$0.partial }) ?? 0
-    guard image.hasValidDimensions, (2...64).contains(frames.count),
+    let single =
+      frames.count == 1 && strip.singleHorizontal != nil
+      && strip.singleBorder.map { !$0.isEmpty && bounds.contains($0) } == true
+    guard image.hasValidDimensions, single || (2...64).contains(frames.count),
       frames.allSatisfy({ !$0.rect.isEmpty && bounds.contains($0.rect) }),
-      ScannedFilm.available(
-        strip: strip, frames: frames, edits: frames.map { _ in Adjust() }, indices: [reference]),
+      single
+        || ScannedFilm.available(
+          strip: strip, frames: frames, edits: frames.map { _ in Adjust() }, indices: [reference]),
       let a = EdgeBand(strip, side: 1), let b = EdgeBand(strip, side: -1)
     else { return nil }
     let left = a.barcodes()

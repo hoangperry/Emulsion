@@ -5,11 +5,13 @@ struct ScanPair: Identifiable, Sendable {
   let first: URL
   let second: URL
   let mode: PassMode
+  let fullBorder: Bool
 
   static func alternate(_ brightness: Int) -> Int { brightness == 0 ? -1 : 0 }
 
-  init(folder: URL, mode: PassMode) {
+  init(folder: URL, mode: PassMode, fullBorder: Bool = false) {
     self.mode = mode
+    self.fullBorder = fullBorder
     let prefix = "GT-X900-" + UUID().uuidString
     first = folder.appendingPathComponent(prefix + "-A.tif")
     second = folder.appendingPathComponent(prefix + (mode == .merge ? "-B.tif" : "-IR.tif"))
@@ -19,7 +21,8 @@ struct ScanPair: Identifiable, Sendable {
 extension Studio {
   func capturePair(mode: PassMode = .merge) {
     let mount = self.mount
-    let rect = region
+    let rect = scanArea(for: region)
+    let fullBorder = scanFullBorder
     let dpi = self.dpi
     let focus = calibrationFocus
     let brightness = scanBrightness
@@ -40,7 +43,7 @@ extension Studio {
       )
     }
     guard picker.runModal() == .OK, let folder = picker.url else { return }
-    let pair = ScanPair(folder: folder, mode: mode)
+    let pair = ScanPair(folder: folder, mode: mode, fullBorder: fullBorder)
     error = nil
     start(tr("Đang quét hai lượt", "Scanning a pair")) {
       try await self.quitMonitorIfRequested()

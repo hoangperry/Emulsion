@@ -46,6 +46,8 @@ struct Strip: Sendable {
   var balance: FilmBalance?
   var deskewSlope = 0.0
   var rawFileDigest: Data?
+  var singleHorizontal: Bool?
+  var singleBorder: CGRect?
 }
 struct FilmBase: Sendable, Equatable, Codable {
   let red: UInt16
@@ -77,6 +79,7 @@ struct Adjust: Sendable, Equatable, Codable {
   // A missing key keeps recipes from earlier releases on their original conversion.
   var autoColor: Bool?
   var grainAware: Bool?
+  var fullBorder: Bool?
 
   var usesStripBalance: Bool { negative && !monochrome && autoColor == true }
 
@@ -84,7 +87,7 @@ struct Adjust: Sendable, Equatable, Codable {
     Adjust(
       gamma: gamma, turns: turns, mirrored: mirrored, dust: dust,
       sharpness: sharpness, radius: radius, filmBase: filmBase, autoColor: true,
-      grainAware: grainAware)
+      grainAware: grainAware, fullBorder: fullBorder)
   }
 
   var isValid: Bool {

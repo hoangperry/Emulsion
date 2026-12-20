@@ -26,7 +26,7 @@ struct EdgeReading: Sendable {
     }.sorted()
     let kind = EdgeFormat.infer(ratio: ratios[ratios.count / 2])
     format = kind
-    let stockHits = Self.stockHits(hits)
+    let stockHits = Self.stockHits(hits, single: frames.count == 1)
     stock = stockHits.first?.text
     stockMatches = Set(stockHits.map(\.frame)).count
     stockConfidence = stockHits.map(\.confidence).min() ?? 0
@@ -44,16 +44,25 @@ struct EdgeReading: Sendable {
     numberMatches = numbers.votes
   }
 
-  private static func stockHits(_ hits: [EdgeReader.TextHit]) -> [EdgeReader.TextHit] {
+  private static func stockHits(
+    _ hits: [EdgeReader.TextHit], single: Bool
+  ) -> [EdgeReader.TextHit] {
     let names = hits.filter { hit in
       hit.text.filter(\.isLetter).count >= 3
         && hit.text.allSatisfy { $0.isLetter || $0.isNumber || " -+/.".contains($0) }
     }
-    let sorted = Dictionary(grouping: names, by: \.text).values.sorted {
-      $0.count > $1.count
+    let sorted = Dictionary(grouping: names, by: \.text).values.sorted { left, right in
+      if left.count != right.count { return left.count > right.count }
+      let a = left[0].text.filter(\.isLetter).count
+      let b = right[0].text.filter(\.isLetter).count
+      if a != b { return a > b }
+      let confidenceA = left.map(\.confidence).max() ?? 0
+      let confidenceB = right.map(\.confidence).max() ?? 0
+      if confidenceA != confidenceB { return confidenceA > confidenceB }
+      return left[0].text < right[0].text
     }
     guard let winner = sorted.first,
-      sorted.count == 1 || winner.count > sorted[1].count
+      single || sorted.count == 1 || winner.count > sorted[1].count
     else { return [] }
     return winner
   }

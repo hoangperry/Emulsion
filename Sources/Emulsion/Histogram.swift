@@ -5,20 +5,38 @@ struct Histogram: Sendable {
   let low: Double
   let high: Double
 
-  init(_ raster: Raster) {
+  init(_ raster: Raster, area: CGRect? = nil) {
     var counts = Array(repeating: Array(repeating: 0, count: 256), count: 3)
     var blacks = 0
     var whites = 0
     let pixels = raster.pixels
-    for i in stride(from: 0, to: pixels.count - 2, by: 3) {
-      for channel in 0..<3 {
-        counts[channel][Int(pixels[i + channel]) >> 8] += 1
+    guard raster.hasValidDimensions else {
+      bins = counts
+      low = 0
+      high = 0
+      return
+    }
+    let bounds = CGRect(x: 0, y: 0, width: raster.width, height: raster.height)
+    let crop = (area ?? bounds).intersection(bounds)
+    let region = crop.isEmpty ? bounds : crop
+    // Round toward the picture, tolerating sub-pixel floating point noise
+    // when normalized bounds map back to an integer on the original raster.
+    let left = Int(ceil(region.minX - 1e-7))
+    let right = max(left, Int(floor(region.maxX + 1e-7)))
+    let top = Int(ceil(region.minY - 1e-7))
+    let bottom = max(top, Int(floor(region.maxY + 1e-7)))
+    for y in top..<bottom {
+      for x in left..<right {
+        let i = (y * raster.width + x) * 3
+        for channel in 0..<3 {
+          counts[channel][Int(pixels[i + channel]) >> 8] += 1
+        }
+        if min(pixels[i], pixels[i + 1], pixels[i + 2]) == 0 { blacks += 1 }
+        if max(pixels[i], pixels[i + 1], pixels[i + 2]) == 65535 { whites += 1 }
       }
-      if min(pixels[i], pixels[i + 1], pixels[i + 2]) == 0 { blacks += 1 }
-      if max(pixels[i], pixels[i + 1], pixels[i + 2]) == 65535 { whites += 1 }
     }
     bins = counts
-    let n = Double(max(1, pixels.count / 3))
+    let n = Double(max(1, (right - left) * (bottom - top)))
     low = Double(blacks) / n
     high = Double(whites) / n
   }

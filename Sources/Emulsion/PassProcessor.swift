@@ -13,6 +13,7 @@ struct PassResult: Sendable {
   let focus: Int?
   var dx = 0
   var dy = 0
+  var inspection: InfraredInspection?
 
   var summary: String {
     switch mode {
@@ -28,13 +29,21 @@ struct PassResult: Sendable {
 }
 
 enum PassProcessor {
-  static func process(_ first: URL, _ second: URL, mode: PassMode = .merge) throws -> PassResult {
-    try load(first, second, mode: mode).result
+  static func process(
+    _ first: URL, _ second: URL, mode: PassMode = .merge, settings: InfraredSettings = .init()
+  ) throws -> PassResult {
+    try load(first, second, mode: mode, settings: settings).result
   }
 
-  static func load(_ first: URL, _ second: URL, mode: PassMode) throws
-    -> (original: Raster, result: PassResult)
-  {
+  struct LoadedPass: Sendable {
+    let original: Raster
+    let result: PassResult
+    let infrared: Raster?
+  }
+
+  static func load(
+    _ first: URL, _ second: URL, mode: PassMode, settings: InfraredSettings = .init()
+  ) throws -> LoadedPass {
     try Task.checkCancellation()
     guard first.isFileURL, second.isFileURL,
       first.resolvingSymlinksInPath() != second.resolvingSymlinksInPath()
@@ -50,8 +59,12 @@ enum PassProcessor {
     }
     let a = try RasterIO.read(first)
     let b = try RasterIO.read(second)
-    let result = try mode == .merge ? merge(a, b) : clean(a, infrared: b)
-    return (a, result)
+    switch mode {
+    case .merge: return LoadedPass(original: a, result: try merge(a, b), infrared: nil)
+    case .infrared:
+      return LoadedPass(
+        original: a, result: try clean(a, infrared: b, settings: settings), infrared: b)
+    }
   }
 
   static func compatible(_ url: URL, infrared: Bool = false) -> Bool {

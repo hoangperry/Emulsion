@@ -1,24 +1,56 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+private enum PassLayer {
+  case original, result, infrared, repairs
+
+  static func initial(for mode: PassMode) -> Self {
+    mode == .infrared ? .repairs : .result
+  }
+
+  var title: String {
+    switch self {
+    case .original: tr("Bản gốc", "Original")
+    case .result: tr("Kết quả", "Result")
+    case .infrared: tr("Kênh IR", "IR Channel")
+    case .repairs: tr("Vùng sửa", "Repairs")
+    }
+  }
+
+  func views(_ proof: PassPreview) -> PassPreview.Views {
+    switch self {
+    case .original: proof.original
+    case .result: proof.processed
+    case .infrared: proof.infrared ?? proof.processed
+    case .repairs: proof.repairs ?? proof.processed
+    }
+  }
+}
+
 struct PassPanel: View {
   let studio: Studio
+  private let fullBorderSource: URL?
   @Environment(\.dismiss) private var dismiss
   @State private var mode = PassMode.merge
   @State private var first: URL?
   @State private var second: URL?
   @State private var infrared: URL?
   @State private var preview: PassPreview?
-  @State private var before = false
+  @State private var layer: PassLayer
   @State private var detail = false
-  @State private var markChanges = false
+  @State private var settings = InfraredSettings()
   @State private var failure: String?
   @State private var saving = false
   @State private var saved: URL?
 
-  init(studio: Studio, first: URL? = nil, second: URL? = nil, mode: PassMode = .merge) {
+  init(
+    studio: Studio, first: URL? = nil, second: URL? = nil, mode: PassMode = .merge,
+    fullBorder: Bool = false
+  ) {
     self.studio = studio
+    fullBorderSource = fullBorder ? first : nil
     _mode = State(initialValue: mode)
+    _layer = State(initialValue: PassLayer.initial(for: mode))
     _first = State(initialValue: first)
     _second = State(initialValue: mode == .merge ? second : nil)
     _infrared = State(initialValue: mode == .infrared ? second : nil)
@@ -26,7 +58,8 @@ struct PassPanel: View {
 
   private var selection: PassSelection? {
     guard let first, let other = mode == .merge ? second : infrared else { return nil }
-    return PassSelection(first: first, other: other, mode: mode)
+    return PassSelection(
+      first: first, other: other, mode: mode, settings: cleaning ? settings : .init())
   }
 
   private var active: PassPreview? { preview?.selection == selection ? preview : nil }
@@ -47,7 +80,8 @@ struct PassPanel: View {
           .background(Color(white: 0.068))
         Divider()
         VStack(spacing: 0) {
-          ScrollView { controls.padding(20) }.scrollBounceBehavior(.basedOnSize)
+          ScrollView { controls.padding(.horizontal, 20).padding(.vertical, cleaning ? 12 : 20) }
+            .scrollBounceBehavior(.basedOnSize)
           Divider()
           exportControls.padding(18)
         }.frame(width: 322)
@@ -63,32 +97,45 @@ struct PassPanel: View {
       if supported && first == nil && !Task.isCancelled { first = source }
     }
     .task(id: request) { await refresh(request) }
+    .onChange(of: mode) {
+      layer = .initial(for: mode)
+      detail = false
+    }
   }
 
   @ViewBuilder private var proof: some View {
     if let active {
       VStack(spacing: 14) {
         HStack(spacing: 12) {
-          Picker(tr("So sánh", "Compare"), selection: $before) {
-            Text(tr("Bản gốc", "Original")).tag(true)
-            Text(tr("Kết quả", "Result")).tag(false)
-          }.labelsHidden().pickerStyle(.segmented).frame(width: 194)
+          Picker(tr("So sánh", "Compare"), selection: $layer) {
+            Text(PassLayer.original.title).tag(PassLayer.original)
+            Text(PassLayer.result.title).tag(PassLayer.result)
+            if cleaning {
+              Text(PassLayer.infrared.title).tag(PassLayer.infrared)
+              Text(PassLayer.repairs.title).tag(PassLayer.repairs)
+            }
+          }.labelsHidden().pickerStyle(.segmented).frame(width: cleaning ? 392 : 194)
           Spacer()
-          if cleaning {
-            Toggle(tr("Vùng sửa", "Repairs"), isOn: $markChanges).disabled(detail || before)
-          }
           Toggle(tr("Chi tiết", "Detail"), isOn: $detail).toggleStyle(.button)
         }
-        let image = before ? active.original : active.processed
-        picture(
-          detail ? image.detail : (!before && markChanges ? active.repairs ?? image.fit : image.fit)
-        )
-        .accessibilityLabel(
-          before ? tr("Ảnh gốc", "Original scan") : tr("Kết quả", "Processed scan")
-        )
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        Text(detail ? active.detailLabel : tr("Toàn bộ bản quét", "Full scan"))
-          .font(.caption).foregroundStyle(.secondary)
+        let image = layer.views(active)
+        picture(detail ? image.detail : image.fit)
+          .accessibilityLabel(layer.title)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+        HStack {
+          Text(detail ? active.detailLabel : tr("Toàn bộ bản quét", "Full scan"))
+          if layer == .repairs {
+            Spacer()
+            Label {
+              Text(tr("Điểm đã sửa", "Repaired"))
+            } icon: {
+              Circle().fill(Color(red: 1, green: 0.008, blue: 0.64)).frame(width: 9, height: 9)
+            }
+            if settings.protectEdges {
+              Text(tr("Vùng tối được bảo vệ", "Dimmed areas protected"))
+            }
+          }
+        }.font(.caption).foregroundStyle(.secondary)
       }.padding(20)
     } else if selection != nil && failure == nil {
       ProgressView(
@@ -106,7 +153,7 @@ struct PassPanel: View {
   }
 
   private var controls: some View {
-    VStack(alignment: .leading, spacing: 15) {
+    VStack(alignment: .leading, spacing: cleaning ? 10 : 15) {
       Picker(tr("Chế độ", "Mode"), selection: $mode) {
         Text(tr("Ghép hai lần quét", "Merge Passes")).tag(PassMode.merge)
         Text(tr("Khử bụi IR", "Infrared Clean")).tag(PassMode.infrared)
@@ -118,26 +165,60 @@ struct PassPanel: View {
         fileField(tr("Lần quét 2 · RGB 16 bit", "Second pass · 16-bit RGB"), $second)
       }
       Divider()
-      Text(instructions).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      if cleaning { infraredControls }
       if let active {
         Text(active.result.summary).monospacedDigit()
           .foregroundStyle(amber).fixedSize(horizontal: false, vertical: true)
       }
+      Text(instructions).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }.font(.callout)
+  }
+
+  private var infraredControls: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Picker(tr("Độ nhạy", "Sensitivity"), selection: $settings.sensitivity) {
+        Text(tr("Thấp", "Low")).tag(InfraredSensitivity.low)
+        Text(tr("Vừa", "Normal")).tag(InfraredSensitivity.normal)
+        Text(tr("Cao", "High")).tag(InfraredSensitivity.high)
+      }.pickerStyle(.segmented)
+      Toggle(tr("Bảo vệ viền phim", "Protect film edges"), isOn: $settings.protectEdges)
+      if let inspection = active?.result.inspection {
+        let percent = "\(inspection.brightness)%"
+        Text(tr("Độ sáng IR trung bình · \(percent)", "Mean IR brightness · \(percent)"))
+          .monospacedDigit()
+        switch inspection.region.kind {
+        case .frames(let count):
+          Text(tr("Chỉ sửa bên trong \(count) khung.", "Cleaning frame interiors only · \(count)"))
+        case .center:
+          Text(
+            tr(
+              "Chưa xác định được khung. Chỉ sửa ⅔ ở giữa mỗi chiều. Kiểm tra Vùng sửa.",
+              "No frame boundaries found. Only the middle ⅔ of each axis is cleaned. Check Repairs."
+            ))
+        case .entire:
+          Text(
+            tr(
+              "Chỉ dùng cho ảnh đã cắt viền, tránh làm mất chữ và lỗ răng.",
+              "Use only on cropped scans to avoid changing edge codes or sprocket holes.")
+          )
+          .foregroundStyle(amber)
+        }
+      }
+    }.fixedSize(horizontal: false, vertical: true)
   }
 
   private var instructions: String {
     if cleaning {
       return tr(
         """
-        Chọn kênh IR thật, đã căn khớp từng điểm ảnh với bản gốc. Bụi phải tối trên nền sáng. \
-        Ứng dụng không thể xác nhận nguồn IR. Tránh phim đen trắng chứa bạc. \
-        Kiểm tra vùng sửa trước khi lưu vì chi tiết ảnh có thể bị nhận nhầm là bụi.
+        Dùng kênh IR thật, khớp từng điểm ảnh, bụi tối trên nền sáng. \
+        Không thể xác minh nguồn IR. Tránh phim đen trắng chứa bạc. \
+        Kiểm tra Vùng sửa trước khi lưu. Giảm độ nhạy nếu mất chi tiết.
         """,
         """
-        Supply a real IR channel already aligned pixel for pixel, with dark dust on a light background. \
-        Emulsion cannot verify IR origin. Avoid silver-based B&W film. \
-        Inspect Repairs before saving in case fine details were mistaken for dust.
+        Use a real, pixel-aligned IR scan with dark dust on a bright background. \
+        IR origin cannot be verified. Avoid silver-based B&W film. \
+        Check Repairs before saving. Lower sensitivity if detail is lost.
         """)
     }
     return tr(
@@ -160,7 +241,12 @@ struct PassPanel: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.tiff]
         panel.message = title
-        if panel.runModal() == .OK, let file = panel.url { value.wrappedValue = file }
+        if panel.runModal() == .OK, let file = panel.url, value.wrappedValue != file {
+          settings.protectEdges = true
+          detail = false
+          layer = .initial(for: mode)
+          value.wrappedValue = file
+        }
       } label: {
         HStack {
           Image(systemName: "folder")
@@ -190,7 +276,11 @@ extension PassPanel {
             Button(tr("Mở TIFF", "Open TIFF")) {
               dismiss()
               if studio.scanning { studio.scanning = false }
-              studio.openWhenReady(saved)
+              let original = active.selection.first
+              let keepBorder =
+                original == fullBorderSource
+                || (original == studio.source && studio.adjust.fullBorder == true)
+              studio.openWhenReady(saved, fullBorder: keepBorder)
             }.disabled(studio.pendingImage != nil)
             Spacer()
             Button(tr("Hiện trong Finder", "Show in Finder")) {
@@ -205,7 +295,7 @@ extension PassPanel {
         Label(
           saving ? tr("Đang lưu…", "Saving…") : tr("Lưu TIFF mới…", "Save New TIFF…"),
           systemImage: "square.and.arrow.down"
-        ).frame(maxWidth: .infinity).foregroundStyle(.black)
+        ).frame(maxWidth: .infinity)
       }.buttonStyle(.borderedProminent).tint(amber).controlSize(.large)
         .disabled(active == nil || (cleaning && active?.result.count == 0))
     }
@@ -215,9 +305,6 @@ extension PassPanel {
     failure = nil
     preview = nil
     saved = nil
-    before = false
-    detail = false
-    markChanges = false
     guard let request else { return }
     do {
       let result = try await Emulsion.background { try PassPreview(request) }

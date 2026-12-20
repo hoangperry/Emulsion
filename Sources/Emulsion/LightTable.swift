@@ -16,7 +16,7 @@ extension Studio {
 
   var aspects: [CGFloat] {
     zip(frames, edits).map { frame, edit in
-      let rect = frame.rect.integral
+      let rect = strip?.outputRect(frame, edit: edit) ?? frame.rect.integral
       let ratio = max(1, rect.width) / max(1, rect.height)
       return min(2, max(0.6, edit.turns.isMultiple(of: 2) ? ratio : 1 / ratio))
     }

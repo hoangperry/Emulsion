@@ -11,6 +11,7 @@ struct Inspector: View {
         VStack(alignment: .leading, spacing: 9) {
           heading(tr("Chuyển đổi phim", "Film Conversion"))
           FilmInputControls(adjust: $studio.adjust)
+          if studio.initialAdjust.negative { borderControls }
           BalanceControls(studio: studio)
         }
         Divider()
@@ -29,6 +30,49 @@ struct Inspector: View {
       .controlSize(.small)
       .padding(.horizontal, 17)
       .padding(.vertical, 15)
+    }
+  }
+
+  @ViewBuilder private var borderControls: some View {
+    if let strip = studio.strip, studio.frames.indices.contains(studio.index) {
+      let enabled = studio.adjust.fullBorder == true
+      let checked = studio.selectedIndices
+      HStack {
+        Toggle(
+          tr("Giữ cả viền phim", "Keep Full Film Border"),
+          isOn: Binding(
+            get: { studio.adjust.fullBorder == true },
+            set: { studio.adjust.fullBorder = $0 ? true : nil }))
+        Spacer(minLength: 3)
+        if checked.contains(where: { (studio.edits[$0].fullBorder == true) != enabled }) {
+          Button(tr("Đồng bộ", "Sync")) {
+            studio.start(tr("Đang cập nhật viền", "Updating borders")) {
+              try await studio.syncBorders(enabled, indices: checked)
+            }
+          }
+          .help(
+            tr(
+              "Dùng cùng tùy chọn viền cho các khung đã chọn.",
+              "Use this border setting for all checked frames."))
+        }
+      }
+      if enabled {
+        let border = FilmBorder(strip, frame: studio.frames[studio.index], edit: studio.adjust)
+        if border.verified {
+          Label(
+            tr(
+              "Đo màu và độ nét trong vùng ảnh.",
+              "Color and focus use only the picture."), systemImage: "viewfinder"
+          )
+          .foregroundStyle(.secondary).font(.caption)
+          .fixedSize(horizontal: false, vertical: true)
+        } else {
+          warning(
+            tr(
+              "Chưa thấy đủ hai hàng lỗ. Giữ vùng cắt và đo màu ở giữa.",
+              "Both rows of holes couldn’t be verified. Keeping the crop and sampling its center."))
+        }
+      }
     }
   }
 
@@ -130,7 +174,9 @@ struct Inspector: View {
           .frame(maxWidth: .infinity)
       }
       Button {
-        studio.adjust = Adjust(negative: studio.adjust.negative, autoColor: studio.adjust.autoColor)
+        studio.adjust = Adjust(
+          negative: studio.adjust.negative, autoColor: studio.adjust.autoColor,
+          fullBorder: studio.adjust.fullBorder)
       } label: {
         Label(
           tr("Đặt lại màu và chiều ảnh", "Reset Color and Orientation"),

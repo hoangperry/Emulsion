@@ -230,8 +230,14 @@ enum Scanner {
           while process.isRunning && ContinuousClock.now < grace {
             try? await Task.sleep(for: .milliseconds(100))
           }
-          if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-          process.waitUntilExit()
+          // waitUntilExit can block a cooperative worker after Foundation has
+          // already observed the child exit. Keep the forced-stop wait bounded too.
+          guard process.isRunning else { return }
+          kill(process.processIdentifier, SIGKILL)
+          let deadline = ContinuousClock.now + .seconds(2)
+          while process.isRunning && ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+          }
         }.value
       }
       throw error

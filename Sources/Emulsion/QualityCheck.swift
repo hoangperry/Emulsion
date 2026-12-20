@@ -42,12 +42,18 @@ struct QualityCheck: Sendable {
   static func inspect(_ strip: Strip, frame: Frame, edit: Adjust, preview: Bool) throws -> Self {
     try Task.checkCancellation()
     guard edit.isValid else { throw CocoaError(.fileReadCorruptFile) }
-    let rect = frame.rect.integral
+    let geometry = FilmBorder(strip, frame: frame, edit: edit)
+    let rect = geometry.sample
     let reduced = rect.width * rect.height > 32_000_000
     var base = edit
+    base.fullBorder = nil
     base.sharpness = 0
     base.dust = false
-    let raw = try ColorEngine.render(strip, frame: frame, adjust: base, maxSide: reduced ? 4096 : 0)
+    let source =
+      geometry.isolateBalance
+      ? Strip(image: strip.image, frames: [Frame(rect: rect)]) : strip
+    let raw = try ColorEngine.render(
+      source, frame: Frame(rect: rect), adjust: base, maxSide: reduced ? 4096 : 0)
     let spots = try dust(raw)
     let focus = try detail(raw)
     let scale = reduced ? 4096 / max(rect.width, rect.height) : 1

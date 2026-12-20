@@ -4,6 +4,7 @@ enum StripDetector {
   static func detect(_ input: Raster) -> Strip {
     let bounds = CGRect(x: 0, y: 0, width: input.width, height: input.height)
     let fallback = Strip(image: input, frames: [Frame(rect: bounds)])
+    guard input.hasValidDimensions else { return fallback }
     let horizontal = input.width > input.height
     let width = min(input.width, input.height)
     let length = max(input.width, input.height)
@@ -13,7 +14,7 @@ enum StripDetector {
       let film = estimate(input, width, length, horizontal),
       length > width * 5 / 3
         || (film.width < 0.9 * Double(width) && Double(length) >= 1.8 * film.width)
-    else { return fallback }
+    else { return singleExposure(input) ?? fallback }
     let radius = Int(film.width * 0.333)
     let center = Int(film.center.rounded())
     guard center >= radius, center + radius <= width else { return fallback }
@@ -26,7 +27,7 @@ enum StripDetector {
     let half = isHalfFrame(rows, diameter: film.width)
     guard rows.count >= 2, half || rows.contains(where: { Double($0.count) > film.width * 0.87 })
     else {
-      return fallback
+      return singleExposure(input) ?? fallback
     }
     let margin = Int(ceil(abs(film.slope) * Double(radius + abs(center - width / 2))))
     let pitch = half ? film.width * 0.5 : film.width
@@ -281,5 +282,85 @@ enum RasterRows {
         }
       }
     }
+  }
+}
+
+extension StripDetector {
+  /// A 38 mm square scan can be slightly wider than it is tall in either direction.
+  /// Establish the transport axis from two tracks of regularly spaced holes.
+  private static func singleExposure(_ image: Raster) -> Strip? {
+    guard min(image.width, image.height) >= 72 else { return nil }
+    for horizontal in [true, false] {
+      let length = horizontal ? image.width : image.height
+      let width = horizontal ? image.height : image.width
+      guard !Task.isCancelled,
+        let film = estimate(image, width, length, horizontal),
+        (0.41...1.42).contains(Double(length) / film.width),
+        hasRails(image, film: film, horizontal: horizontal)
+      else { continue }
+      let center = Int(film.center.rounded())
+      let radius = Int(film.width * 0.333)
+      guard center >= radius, center + radius <= width else { continue }
+      let span = (center - radius)..<(center + radius)
+      let slope = horizontal ? -film.slope : film.slope
+      let deskewed = rotate(image, slope)
+      let rows = exposures(deskewed, span, length, horizontal, film.width)
+      let minimum = Double(length) * 0.65
+      let observed = rows.first { Double($0.count) >= minimum && $0.contains(length / 2) }
+      let half = Double(length) / film.width < 0.75
+      let inset = max(
+        Int(Double(length) * 0.035),
+        (length - Int(film.width * (half ? 0.50 : 1.02))) / 2)
+      let aperture = observed ?? inset..<(length - inset)
+      let left = max(0, Int(floor(film.center - film.width / 2)))
+      let right = min(width, Int(ceil(film.center + film.width / 2)))
+      func box(_ along: Range<Int>, _ across: Range<Int>) -> CGRect {
+        let x = horizontal ? along : across
+        let y = horizontal ? across : along
+        return CGRect(x: x.lowerBound, y: y.lowerBound, width: x.count, height: y.count)
+      }
+      let rect = box(aperture, span)
+      // Do not include another picture if the requested region runs beyond a gap.
+      let pad = max(1, Int((film.width * 0.041).rounded()))
+      let extent = max(0, aperture.lowerBound - pad)..<min(length, aperture.upperBound + pad)
+      let outer = box(extent, left..<right)
+      return Strip(
+        image: deskewed, frames: [Frame(rect: rect)],
+        clippedShadows: hasClippedShadows(deskewed, rect: rect),
+        deskewSlope: slope, singleHorizontal: horizontal, singleBorder: outer)
+    }
+    return nil
+  }
+
+  private static func hasRails(_ image: Raster, film: Film, horizontal: Bool) -> Bool {
+    let length = horizontal ? image.width : image.height
+    let width = horizontal ? image.height : image.width
+    let pitch = film.width * 4.75 / 35
+    let cosine = 1 / sqrt(1 + film.slope * film.slope)
+    let mid = Double(width) / 2
+    let center = mid + (film.center - mid) / cosine
+    for side in [-1.0, 1.0] {
+      let rail = center + side * film.width * 0.406 / cosine
+      var starts: [Int] = []
+      var open = false
+      var bright = 0
+      for v in stride(from: 0, to: length, by: max(1, length / 320)) {
+        let u = Int(rail + (Double(v) - Double(length) / 2) * film.slope)
+        guard (0..<width).contains(u) else { return false }
+        let i = 3 * (horizontal ? u * image.width + v : v * image.width + u)
+        let light = min(image.pixels[i + 1], image.pixels[i + 2]) >= 48000
+        if light && !open { starts.append(v) }
+        if light { bright += 1 }
+        open = light
+      }
+      let gaps = zip(starts, starts.dropFirst()).filter { a, b in
+        (0.78...1.22).contains(Double(b - a) * cosine / pitch)
+      }
+      let ratio = Double(bright * max(1, length / 320)) / Double(length)
+      guard (0.20...0.65).contains(ratio),
+        gaps.count >= max(2, Int(Double(length) / pitch * 0.60))
+      else { return false }
+    }
+    return true
   }
 }

@@ -49,10 +49,99 @@ struct ScannedFilmTests {
     let edited = try sheet(turned, negative: true)
     let positive = try sheet(turned, negative: false)
     #expect(edited.dimensions == CGSize(width: 4, height: 3))
-    #expect(positive.dimensions == CGSize(width: 3, height: 4))
+    #expect(positive.dimensions == edited.dimensions)
     let a = try #require(raw.image.dataProvider?.data)
     let b = try #require(edited.image.dataProvider?.data)
     #expect((a as Data) == (b as Data))
+  }
+
+  private func perforatedStrip() -> Strip {
+    let width = 128
+    let height = 60
+    var pixels = [UInt16]()
+    for y in 0..<height {
+      for x in 0..<width {
+        let hole = (y < 8 || y >= 52) && x % 8 < 4
+        let value: UInt16 = hole ? .max : UInt16(9000 + x * 180 + y * 130)
+        pixels += [value, value, value]
+      }
+    }
+    let frames = [2, 66].map { Frame(rect: CGRect(x: $0, y: 10, width: 60, height: 40)) }
+    return Strip(image: Raster(width: width, height: height, pixels: pixels), frames: frames)
+  }
+
+  @Test(arguments: [false, true])
+  func positiveEdgesUseTheWholeExposureAndSurviveAssembly(full: Bool) throws {
+    let strip = perforatedStrip()
+    let crops = strip.frames.map { Frame(rect: $0.rect.insetBy(dx: 4, dy: 6)) }
+    let edits = crops.map { _ in Adjust(exposure: 0.4, turns: 1) }
+    let print = try ContactSheet(
+      strip: strip, frames: crops, edits: edits, indices: [1], negative: false, style: .filmstrip,
+      scannedEdges: true, reverseStrip: true, fullRoll: full, rotate180: true)
+    let tile = try #require(print.tiles.first)
+    let expected = try ColorEngine.render(
+      strip, frame: Frame(rect: CGRect(x: 64, y: 0, width: 64, height: 60)),
+      adjust: Adjust(exposure: 0.4, turns: 2, mirrored: true, fullBorder: true), maxSide: 0)
+    let pixels = try #require(tile.image.dataProvider?.data)
+    #expect(tile.dimensions == CGSize(width: 64, height: 60))
+    #expect(pixels as Data == expected.pixels.withUnsafeBytes { Data($0) })
+    if full {
+      let roll = try ProofRoll().adding(print, label: FilmLabel(first: 4), name: "Strip")
+      let result = try roll.sheet()
+      #expect(result.scannedEdges && !result.negative)
+      #expect(result.tiles.first?.image === tile.image)
+      #expect(result.tiles.first?.number == 4)
+      #expect(try result.render(title: "", label: roll.label).width == 3600)
+    } else {
+      #expect(try print.render(title: "").width == 3600)
+    }
+  }
+
+  @Test func positiveEdgesRequireFilmAndStaySeparateFromIndividualExports() throws {
+    let strip = perforatedStrip()
+    let crops = strip.frames.map { Frame(rect: $0.rect.insetBy(dx: 4, dy: 6)) }
+    let edits = [Adjust(fullBorder: true), Adjust(negative: false)]
+    let print = try ContactSheet(
+      strip: strip, frames: crops, edits: edits, indices: [0], negative: false, style: .filmstrip)
+    let tile = try #require(print.tiles.first)
+    #expect(tile.image.width == 52 && tile.image.height == 28)
+    #expect(throws: CocoaError.self) {
+      try ContactSheet(
+        strip: strip, frames: crops, edits: edits, indices: [0, 1], negative: false,
+        style: .filmstrip, scannedEdges: true)
+    }
+  }
+
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["EMULSION_FULL_SCAN"] != nil))
+  func singleScanKeepsBothRealEdgesAndTheTransportDirection() throws {
+    let path = try #require(ProcessInfo.processInfo.environment["EMULSION_FULL_SCAN"])
+    let strip = StripDetector.detect(try RasterIO.read(URL(fileURLWithPath: path)))
+    let border = try #require(strip.singleBorder)
+    let horizontal = try #require(strip.singleHorizontal as Bool?)
+    let expected =
+      horizontal ? border.size : CGSize(width: border.height, height: border.width)
+    func tile(negative: Bool, rotate180: Bool = false) throws -> ContactSheet.Tile {
+      let print = try ContactSheet(
+        strip: strip, frames: strip.frames, edits: [Adjust(turns: 2, mirrored: true)], indices: [0],
+        negative: negative, style: .filmstrip, scannedEdges: true, fullRoll: true,
+        rotate180: rotate180)
+      let tile = try #require(print.tiles.first)
+      #expect(tile.dimensions == expected)
+      return tile
+    }
+    let raw = try tile(negative: true)
+    let positive = try tile(negative: false)
+    let rotated = try tile(negative: false, rotate180: true)
+    #expect(raw.image.width == positive.image.width && raw.image.height == positive.image.height)
+    let normal = try #require(positive.image.dataProvider?.data) as Data
+    let turned = try #require(rotated.image.dataProvider?.data) as Data
+    try #require(normal.count == turned.count && normal != turned)
+    let pixelBytes = positive.image.bitsPerPixel / 8
+    let strideBytes = max(1, normal.count / pixelBytes / 100) * pixelBytes
+    for i in stride(from: 0, to: normal.count, by: strideBytes) {
+      let j = normal.count - i - pixelBytes
+      #expect(normal[i..<(i + pixelBytes)] == turned[j..<(j + pixelBytes)])
+    }
   }
 
   @Test func printedEdgeCodesLeaveSomeOfTheFilmBaseVisible() throws {

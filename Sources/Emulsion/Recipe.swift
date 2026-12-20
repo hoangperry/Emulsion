@@ -114,6 +114,7 @@ extension Studio {
       var value = current
       value.turns = previous.turns
       value.mirrored = previous.mirrored
+      value.fullBorder = previous.fullBorder
       return value
     }
     let images = try await RenderPool.thumbnails(strip, frames: frames, edits: values)

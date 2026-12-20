@@ -9,13 +9,19 @@ extension Studio {
   private var canOpenImage: Bool { panel == nil && !scanning && job == nil && error == nil }
   var shouldConfirmOpen: Bool { canOpenImage && pendingImage != nil }
 
-  func openWhenReady(_ url: URL, cameraNegative: Bool = false, allowEdgeReading: Bool = true) {
+  func openWhenReady(
+    _ url: URL, cameraNegative: Bool = false, allowEdgeReading: Bool = true,
+    fullBorder: Bool = false
+  ) {
     guard pendingImage == nil else { return }
     if canOpenImage && source == nil && strip == nil {
-      load(url, cameraNegative: cameraNegative, allowEdgeReading: allowEdgeReading)
+      load(
+        url, cameraNegative: cameraNegative, allowEdgeReading: allowEdgeReading,
+        fullBorder: fullBorder)
     } else {
       pendingCamera = cameraNegative
       pendingEdges = allowEdgeReading
+      pendingFullBorder = fullBorder
       pendingImage = url
     }
   }
@@ -35,7 +41,8 @@ struct ConfirmDeferredOpen: ViewModifier {
       Button(tr("Giữ ảnh hiện tại", "Keep Current Image"), role: .cancel) {}
       Button(tr("Mở ảnh mới", "Open Image")) {
         studio.load(
-          url, cameraNegative: studio.pendingCamera, allowEdgeReading: studio.pendingEdges)
+          url, cameraNegative: studio.pendingCamera, allowEdgeReading: studio.pendingEdges,
+          fullBorder: studio.pendingFullBorder)
       }
     } message: { url in
       let file = url.lastPathComponent

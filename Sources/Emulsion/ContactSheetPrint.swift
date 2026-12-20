@@ -5,6 +5,7 @@ import Foundation
 extension ContactSheet {
   func render(title: String, label: FilmLabel = FilmLabel()) throws -> CGImage {
     let places = try positions(label)
+    let layout = printLayout(format: label.format)
     let width = Int(ContactSheetLayout.width)
     guard let space = CGColorSpace(name: CGColorSpace.sRGB),
       let context = CGContext(
@@ -31,8 +32,13 @@ extension ContactSheet {
       page.draw(tile, in: fullRoll ? rollBox(tile, at: position) : box)
       if scannedEdges { continue }
       if film {
+        let adjacent = position + (label.descending ? 1 : -1)
+        let previous = places.firstIndex(of: adjacent).flatMap { i in
+          layout.slots[adjacent].minY == layout.slots[position].minY ? tiles[i].number : nil
+        }
         try page.edgeMark(
-          tile, slot: layout.slots[position], pitch: layout.pitch, label: label, base: base)
+          tile, previous: previous, cell: layout.filmCell(at: position),
+          label: label, base: base)
       } else {
         page.caption(tile, slot: layout.slots[index])
       }
@@ -42,6 +48,13 @@ extension ContactSheet {
       simulated: tiles.contains(where: \.simulated))
     guard let result = context.makeImage() else { throw CocoaError(.fileWriteUnknown) }
     return result
+  }
+
+  // A cached strip may be reprinted after its format was identified or corrected.
+  private func printLayout(format: EdgeFormat?) -> ContactSheetLayout {
+    guard let format, !fullRoll, !scannedEdges, !layout.strips.isEmpty else { return layout }
+    return ContactSheetLayout(
+      film: tiles.map { $0.dimensions.width / $0.dimensions.height }, format: format)
   }
 
   private func positions(_ label: FilmLabel) throws -> [Int] {

@@ -66,6 +66,21 @@ struct ProofRollTests {
     #expect(try result.render(title: "One roll", label: roll.label).width == 3600)
   }
 
+  @Test func preservesKnownFilmCodesAndRejectsConflictingCodes() throws {
+    let proof = try proof([0])
+    let first = try ProofRoll().adding(proof, label: FilmLabel(), name: "A")
+    let second = try first.adding(
+      proof, label: FilmLabel(first: 2, dxCode: "96-1"), name: "B")
+    let third = try second.adding(proof, label: FilmLabel(first: 3), name: "C")
+    #expect(third.label.dxCode == "96-1")
+    let fourth = try third.adding(
+      proof, label: FilmLabel(first: 4, dxCode: "096-01"), name: "D")
+    #expect(fourth.label.dxCode == "96-1")
+    #expect(throws: ProofRoll.Problem.stock) {
+      try fourth.adding(proof, label: FilmLabel(first: 5, dxCode: "96-15"), name: "E")
+    }
+  }
+
   @Test(
     .enabled(
       if: ProcessInfo.processInfo.environment["EMULSION_ROLL"] != nil

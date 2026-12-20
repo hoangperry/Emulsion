@@ -4,11 +4,12 @@ struct ScanControls: View {
   @Bindable var studio: Studio
 
   var body: some View {
-    let fits = ScanArea.fits(studio.region, dpi: studio.dpi, mount: studio.mount)
+    let area = studio.scanArea(for: studio.region)
+    let fits = ScanArea.fits(area, dpi: studio.dpi, mount: studio.mount)
     return VStack(spacing: 0) {
       ScrollView {
-        VStack(alignment: .leading, spacing: 14) {
-          VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
+          VStack(alignment: .leading, spacing: 8) {
             heading("01", tr("XEM TRƯỚC", "PREVIEW"), active: studio.board == nil && !fits)
             Picker(tr("Xem trước", "Preview"), selection: $studio.previewDPI) {
               Text(tr("Nhanh · 75", "Quick · 75")).tag(75)
@@ -29,10 +30,10 @@ struct ScanControls: View {
           Divider()
           captureControls(fits: fits)
         }
-        .padding(20)
+        .padding(.horizontal, 20).padding(.vertical, 14)
       }
       .scrollBounceBehavior(.basedOnSize)
-      captureActions(fits: fits)
+      captureActions(fits: fits, area: area)
     }
   }
 
@@ -48,9 +49,11 @@ struct ScanControls: View {
 
   private var regionControls: some View {
     let count = studio.candidates.count
-    return VStack(alignment: .leading, spacing: 9) {
+    let area = studio.scanArea(for: studio.region)
+    return VStack(alignment: .leading, spacing: 7) {
       heading(
         "02", tr("VÙNG PHIM", "SCAN AREA"), active: studio.board != nil && studio.region.isEmpty)
+      FullBorderToggle(studio: studio)
       if count > 0 {
         Menu(tr("Vùng tự nhận · \(count) dải", "Detected Strips · \(count)")) {
           ForEach(studio.candidates.indices, id: \.self) { i in
@@ -58,11 +61,11 @@ struct ScanControls: View {
           }
         }
       }
-      if !studio.region.isEmpty {
+      if !area.isEmpty {
         Text(
           String(
-            format: "x %.1f   y %.1f   ·   %.1f × %.1f mm", studio.region.minX, studio.region.minY,
-            studio.region.width, studio.region.height)
+            format: "x %.1f   y %.1f   ·   %.1f × %.1f mm", area.minX, area.minY,
+            area.width, area.height)
         )
         .font(.callout.monospaced())
       }
@@ -84,7 +87,7 @@ struct ScanControls: View {
   }
 
   private func captureControls(fits: Bool) -> some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 8) {
       heading("03", tr("QUÉT RGB 48-BIT", "48-BIT RGB SCAN"), active: fits)
       LabeledContent(tr("Độ phân giải", "Resolution")) {
         Picker(tr("Độ phân giải", "Resolution"), selection: $studio.dpi) {
@@ -120,7 +123,7 @@ struct ScanControls: View {
     }
   }
 
-  private func captureActions(fits: Bool) -> some View {
+  private func captureActions(fits: Bool, area: CGRect) -> some View {
     VStack(spacing: 10) {
       if studio.scanBrightness == -2 {
         Text(
@@ -134,7 +137,7 @@ struct ScanControls: View {
           .font(.callout).foregroundStyle(amber)
       } else if fits {
         let megapixels =
-          studio.region.width * studio.region.height * pow(Double(studio.dpi) / 25.4, 2) / 1_000_000
+          area.width * area.height * pow(Double(studio.dpi) / 25.4, 2) / 1_000_000
         Text(String(format: "≈ %.1f MP   ·   %.0f MB", megapixels, megapixels * 6))
           .font(.caption.monospaced()).foregroundStyle(.secondary)
       }
@@ -153,7 +156,7 @@ struct ScanControls: View {
           }
           .disabled(
             !studio.candidates.allSatisfy {
-              ScanArea.fits($0, dpi: studio.dpi, mount: studio.mount)
+              ScanArea.fits(studio.scanArea(for: $0), dpi: studio.dpi, mount: studio.mount)
             }
           )
           .help(
@@ -164,6 +167,25 @@ struct ScanControls: View {
         }
       }.controlSize(.large)
     }
-    .padding(.horizontal, 20).padding(.bottom, 18)
+    .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 15)
+  }
+}
+
+struct FullBorderToggle: View {
+  @Bindable var studio: Studio
+
+  var body: some View {
+    Toggle(
+      tr("Quét cả viền phim 35 mm", "Include 35 mm film edges"), isOn: $studio.scanFullBorder
+    )
+    .disabled(studio.mount == .holder)
+    .help(
+      tr(
+        "Căn giữa khung để giữ cả hai hàng lỗ và chữ trên viền phim.",
+        "Center the frame to include both rows of perforations and the edge markings."))
+    if studio.mount == .holder {
+      Text(FullBorderScan.holderHint)
+        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
   }
 }

@@ -12,12 +12,12 @@ struct ContactSheetLayout: Sendable {
   let strips: [CGRect]
   let pitch: CGFloat
 
-  init(aspects: [CGFloat], style: ContactSheet.Style = .classic) throws {
+  init(aspects: [CGFloat], style: ContactSheet.Style = .classic, format: EdgeFormat? = nil) throws {
     guard (1...64).contains(aspects.count), aspects.allSatisfy({ $0.isFinite && $0 > 0 })
     else { throw CocoaError(.fileReadCorruptFile) }
     switch style {
     case .classic: self.init(classic: aspects)
-    case .filmstrip: self.init(film: aspects)
+    case .filmstrip: self.init(film: aspects, format: format)
     }
   }
 
@@ -85,40 +85,46 @@ struct ContactSheet: Sendable {
   init(
     strip: Strip, frames: [Frame], edits: [Adjust], indices: [Int], negative: Bool,
     style: Style = .classic, scannedEdges: Bool = false, reverseStrip: Bool = false,
-    fullRoll: Bool = false
+    fullRoll: Bool = false, rotate180: Bool = false, format: EdgeFormat? = nil
   ) throws {
     guard (1...64).contains(indices.count), frames.count == edits.count,
       indices.allSatisfy(frames.indices.contains), Set(indices).count == indices.count
     else { throw CocoaError(.fileReadCorruptFile) }
-    guard !fullRoll || style == .filmstrip else { throw CocoaError(.fileReadCorruptFile) }
-    let reversed = style == .filmstrip && reverseStrip
-    let order = reversed ? Array(indices.reversed()) : indices
-    let film: ScannedFilm?
-    if scannedEdges {
-      guard negative, style == .filmstrip,
-        let source = ScannedFilm(
-          strip: strip, frames: frames, edits: edits, indices: order, reverseStrip: reversed)
-      else { throw CocoaError(.fileReadCorruptFile) }
-      film = source
-    } else {
-      film = nil
+    guard style == .filmstrip || (!fullRoll && !scannedEdges) else {
+      throw CocoaError(.fileReadCorruptFile)
     }
+    let reversed = reverseStrip && (style == .filmstrip || !negative)
+    let order = reversed ? Array(indices.reversed()) : indices
+    let film =
+      scannedEdges
+      ? ScannedFilm(
+        strip: strip, frames: frames, edits: edits, indices: order, reverseStrip: reversed)
+      : nil
+    guard !scannedEdges || film != nil else { throw CocoaError(.fileReadCorruptFile) }
+    let horizontal = strip.singleHorizontal ?? (strip.image.width >= strip.image.height)
     let direction =
       film?.orientation
-      ?? ScannedFilm.orientation(
-        frames, horizontal: strip.image.width >= strip.image.height, reversed: reversed)
+      ?? ScannedFilm.orientation(frames, horizontal: horizontal, reversed: reversed)
+    let renumber = reversed && style == .filmstrip && (fullRoll || !scannedEdges)
     let bounds = CGRect(x: 0, y: 0, width: strip.image.width, height: strip.image.height)
     let sources = try order.enumerated().map { offset, i in
       guard !frames[i].rect.isEmpty, bounds.contains(frames[i].rect), edits[i].isValid
       else { throw CocoaError(.fileReadCorruptFile) }
-      let aligned = style == .filmstrip && edits[i].negative && (negative || fullRoll)
+      var edit = edits[i]
+      // The sheet owns its borders independently of individual photo exports.
+      edit.fullBorder = scannedEdges && !negative ? true : nil
+      // The strip sets the direction of every exposure, even for a sparse selection.
+      if edit.negative && (!negative || style == .filmstrip) {
+        edit.turns = direction.turns
+        edit.mirrored = direction.mirrored
+      }
+      if !negative && rotate180 { edit.turns = (edit.turns + 2) % 4 }
       return Source(
-        frame: film?.exposures[offset] ?? frames[i], edit: edits[i],
-        direction: aligned ? direction : nil, negative: negative,
-        number: FilmLabel.stripIndex(
-          i, count: frames.count, reversed: reversed && (fullRoll || !scannedEdges)) + 1)
+        frame: film?.exposures[offset] ?? frames[i], edit: edit, negative: negative,
+        number: FilmLabel.stripIndex(i, count: frames.count, reversed: renumber) + 1)
     }
-    let grid = try Self.layout(sources, style: style, scanned: scannedEdges, fullRoll: fullRoll)
+    let grid = try Self.layout(
+      sources, style: style, scanned: scannedEdges, fullRoll: fullRoll, format: format)
     self.negative = negative
     self.scannedEdges = scannedEdges
     self.fullRoll = fullRoll
@@ -135,7 +141,7 @@ struct ContactSheet: Sendable {
   }
 
   private static func layout(
-    _ sources: [Source], style: Style, scanned: Bool, fullRoll: Bool
+    _ sources: [Source], style: Style, scanned: Bool, fullRoll: Bool, format: EdgeFormat?
   ) throws -> ContactSheetLayout {
     if fullRoll {
       guard sources.count <= 40 else { throw RollNumberError() }
@@ -143,30 +149,24 @@ struct ContactSheet: Sendable {
     }
     if scanned { return ContactSheetLayout(scanned: sources.map(\.size)) }
     return try ContactSheetLayout(
-      aspects: sources.map { $0.size.width / $0.size.height }, style: style)
+      aspects: sources.map { $0.size.width / $0.size.height }, style: style, format: format)
   }
 
   private struct Source {
     let frame: Frame
     let edit: Adjust
-    let direction: Adjust?
     let negative: Bool
     let number: Int
 
     var size: CGSize {
       let crop = frame.rect.integral.size
-      return (direction ?? edit).turns.isMultiple(of: 2)
+      return edit.turns.isMultiple(of: 2)
         ? crop : CGSize(width: crop.height, height: crop.width)
     }
 
     func tile(strip: Strip, maxSide: Int) throws -> Tile {
-      var oriented = edit
-      if let direction {
-        oriented.turns = direction.turns
-        oriented.mirrored = direction.mirrored
-      }
       let raster = try ContactSheet.raster(
-        strip, frame: frame, edit: oriented, negative: negative, maxSide: maxSide)
+        strip, frame: frame, edit: edit, negative: negative, maxSide: maxSide)
       return Tile(
         image: try RasterIO.cgImage(raster), number: number, partial: frame.partial,
         simulated: negative && !edit.negative, dimensions: size)
@@ -197,10 +197,11 @@ struct ContactSheet: Sendable {
     _ strip: Strip, frame: Frame, edit: Adjust, negative: Bool, maxSide: Int
   ) throws -> Raster {
     // Keep the scanner's film mask intact. Only an imported positive needs a simulated negative.
-    let source = Adjust(turns: edit.turns, mirrored: edit.mirrored, negative: false)
+    let source =
+      negative && edit.negative
+      ? Adjust(turns: edit.turns, mirrored: edit.mirrored, negative: false) : edit
     let image = try ColorEngine.render(
-      strip, frame: frame, adjust: negative && edit.negative ? source : edit, maxSide: maxSide,
-      averageArea: true)
+      strip, frame: frame, adjust: source, maxSide: maxSide, averageArea: true)
     guard negative && !edit.negative else { return image }
     return Raster(
       width: image.width, height: image.height, pixels: image.pixels.map { UInt16.max - $0 })

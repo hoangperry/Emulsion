@@ -32,6 +32,7 @@ struct PreviewPanel: View {
 
   private struct Request: Equatable {
     let source: Source
+    let fullBorder: Bool
     let negative: Bool
     let exposure: Double
     let turns: Int
@@ -51,7 +52,8 @@ struct PreviewPanel: View {
       board: studio.board.map { ObjectIdentifier($0) }, mount: studio.mount, dpi: studio.boardDPI,
       areas: detected ? studio.candidates : manual, separate: separateFrames)
     return Request(
-      source: source, negative: negative, exposure: negative ? 0 : exposure, turns: turns)
+      source: source, fullBorder: studio.scanFullBorder, negative: negative,
+      exposure: negative ? 0 : exposure, turns: turns)
   }
 
   private var ready: Bool { proof?.request == request }
@@ -136,12 +138,13 @@ struct PreviewPanel: View {
           .tag(false).disabled(!studio.mount.contains(studio.region))
       }.labelsHidden()
       Toggle(tr("Tách từng khung", "Separate frames"), isOn: $separateFrames)
+      FullBorderToggle(studio: studio)
       Divider()
       HStack {
         Text(tr("Bản xem trước", "Preview")).font(.headline)
         Spacer()
-        Button(tr("Xoay 90°", "Rotate 90°"), systemImage: "rotate.right") {
-          turns = (turns + 1) % 4
+        Button(tr("Xoay 180°", "Rotate 180°"), systemImage: "rotate.right") {
+          turns = turns == 0 ? 2 : 0
         }
       }
       Picker(tr("Bản xem trước", "Preview"), selection: $negative) {
@@ -158,8 +161,8 @@ struct PreviewPanel: View {
       }.disabled(negative)
       Text(
         tr(
-          "JPEG lưu toàn bộ bảng ở chất lượng xem trước. Các chỉnh sửa ở đây không áp dụng cho TIFF.",
-          "The JPEG includes the whole sheet at preview quality. These edits won’t affect TIFF scans."
+          "JPEG lưu toàn bộ bảng. Xoay, độ sáng và âm/dương bản không ảnh hưởng đến TIFF.",
+          "JPEG saves the whole proof. Rotation, exposure and polarity won’t affect TIFF scans."
         )
       )
       .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
@@ -193,6 +196,8 @@ struct PreviewPanel: View {
       if !selected.isEmpty && areas.isEmpty {
         Text(tr("Thu nhỏ vùng hoặc giảm dpi.", "Reduce the area or resolution."))
           .font(.callout).foregroundStyle(amber)
+      } else if ready, let proof, !selected.isDisjoint(with: proof.preview.truncated) {
+        Text(FullBorderScan.clippedHint).font(.callout).foregroundStyle(amber)
       } else {
         Text(
           tr(
@@ -242,7 +247,7 @@ extension PreviewPanel {
       selected = []
     }
     guard let raster = studio.previewRaster, !current.source.areas.isEmpty else { return }
-    let cached = proof?.preview
+    let cached = proof?.request.fullBorder == current.fullBorder ? proof?.preview : nil
     do {
       if cached != nil { try await Task.sleep(for: .milliseconds(80)) }
       let result = try await Emulsion.background {
@@ -251,7 +256,7 @@ extension PreviewPanel {
           try cached
           ?? PreviewSheet(
             raster, dpi: source.dpi, mount: source.mount, areas: source.areas,
-            separateFrames: source.separate)
+            separateFrames: source.separate, fullBorder: current.fullBorder)
         let sheet = try preview.contactSheet(
           negative: current.negative, exposure: current.exposure, turns: current.turns)
         return Page(

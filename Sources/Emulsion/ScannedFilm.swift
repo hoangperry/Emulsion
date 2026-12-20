@@ -13,11 +13,11 @@ struct ScannedFilm {
   init?(
     strip: Strip, frames: [Frame], edits: [Adjust], indices: [Int], reverseStrip: Bool = false
   ) {
-    guard strip.image.hasValidDimensions, strip.frames.count > 1,
+    guard strip.image.hasValidDimensions, strip.frames.count > 1 || strip.singleBorder != nil,
       frames.count == edits.count, (1...64).contains(indices.count),
       indices.allSatisfy({ frames.indices.contains($0) && edits[$0].negative })
     else { return nil }
-    let horizontal = strip.image.width > strip.image.height
+    let horizontal = strip.singleHorizontal ?? (strip.image.width > strip.image.height)
     let original = strip.frames.map { Self.normalized($0.rect, horizontal) }
     var seen = Set<Int>()
     var results: [Frame] = []
@@ -26,7 +26,8 @@ struct ScannedFilm {
       let center = CGPoint(x: area.midX, y: area.midY)
       guard let match = original.firstIndex(where: { $0.contains(center) }),
         seen.insert(match).inserted,
-        let box = Self.region(original, at: match, image: strip.image, horizontal: horizontal)
+        let box = strip.singleBorder.map({ Self.normalized($0, horizontal) })
+          ?? Self.region(original, at: match, image: strip.image, horizontal: horizontal)
       else { return nil }
       results.append(Frame(rect: Self.normalized(box, horizontal)))
     }

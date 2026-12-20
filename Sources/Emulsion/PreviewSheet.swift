@@ -6,24 +6,23 @@ struct PreviewSheet: Sendable {
   private let strips: [Strip]
   private let dpi: Int
   private let mount: ScanMount
+  private let fullBorder: Bool
   let regions: [CGRect]
+  let truncated: Set<Int>
 
   var title: String { tr("Bản xem trước", "Scanner preview") + " · \(dpi) dpi" }
   var hasUnsplitArea: Bool { strips.contains { $0.frames.count == 1 } }
 
   init(
-    _ image: Raster, dpi: Int, mount: ScanMount, areas: [CGRect], separateFrames: Bool = true
+    _ image: Raster, dpi: Int, mount: ScanMount, areas: [CGRect], separateFrames: Bool = true,
+    fullBorder: Bool = false
   ) throws {
-    guard [75, 150].contains(dpi), image.hasValidDimensions,
-      image.pixels.count == image.width * image.height * 3,
-      (1...64).contains(areas.count), areas.allSatisfy(mount.contains)
-    else { throw CocoaError(.fileReadCorruptFile) }
+    try Self.validate(image, dpi: dpi, mount: mount, areas: areas, fullBorder: fullBorder)
     let unit = 25.4 / Double(dpi)
-    let bed = CGRect(
-      x: 0, y: 0, width: Double(image.width) * unit, height: Double(image.height) * unit
-    ).intersection(CGRect(origin: .zero, size: mount.bedSize))
+    let bed = Self.previewBed(image, unit: unit, mount: mount)
     var scans = [Strip]()
     var targets = [CGRect]()
+    var clipped = Set<Int>()
     for area in areas {
       try Task.checkCancellation()
       let bounds = area.intersection(bed)
@@ -32,12 +31,27 @@ struct PreviewSheet: Sendable {
         .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
       var strip = try Self.readStrip(image, crop: crop, split: separateFrames)
       guard targets.count + strip.frames.count <= 64 else { throw CocoaError(.fileReadTooLarge) }
-      strip.balance = try FilmBalance.measure(strip)
-      scans.append(strip)
-      if strip.frames.count == 1 {
+      let transform = Self.scannerTransform(crop, slope: strip.deskewSlope, unit: unit)
+      if fullBorder {
+        // The projected apertures set both strip balance and local exposure.
+        // The TIFF targets also include both real rows of perforations.
+        let single = strip.frames.count == 1
+        let samples = try strip.frames.indices.map { index in
+          let scan =
+            single
+            ? FullBorderScan(bounds, mount: mount, bed: bed)
+            : FullBorderScan(strip: strip, index: index, transform: transform, unit: unit, bed: bed)
+          guard let scan, mount.contains(scan.area) else { throw CocoaError(.fileReadCorruptFile) }
+          if scan.truncated { clipped.insert(targets.count) }
+          targets.append(scan.area)
+          let interior = Self.samplingRect(
+            strip.frames[index].rect, transform: transform, unit: unit, single: single)
+          return Frame(rect: interior, partial: scan.truncated)
+        }
+        strip = Strip(image: image, frames: samples)
+      } else if strip.frames.count == 1 {
         targets.append(bounds)
       } else {
-        let transform = Self.scannerTransform(crop, slope: strip.deskewSlope, unit: unit)
         for frame in strip.frames {
           // Include the image edges trimmed by the detector and allow for preview quantization.
           let target = frame.rect.applying(transform).insetBy(dx: -1.2, dy: -1.2).intersection(
@@ -46,11 +60,44 @@ struct PreviewSheet: Sendable {
           targets.append(target)
         }
       }
+      strip.balance = try FilmBalance.measure(strip)
+      scans.append(strip)
     }
     self.mount = mount
     self.dpi = dpi
+    self.fullBorder = fullBorder
     strips = scans
     regions = targets
+    truncated = clipped
+  }
+
+  private static func previewBed(_ image: Raster, unit: Double, mount: ScanMount) -> CGRect {
+    CGRect(x: 0, y: 0, width: Double(image.width) * unit, height: Double(image.height) * unit)
+      .intersection(CGRect(origin: .zero, size: mount.bedSize))
+  }
+
+  private static func validate(
+    _ image: Raster, dpi: Int, mount: ScanMount, areas: [CGRect], fullBorder: Bool
+  ) throws {
+    if fullBorder && mount == .holder { throw Scanner.Failure(FullBorderScan.holderHint) }
+    guard [75, 150].contains(dpi), image.hasValidDimensions,
+      image.pixels.count == image.width * image.height * 3,
+      (1...64).contains(areas.count), areas.allSatisfy(mount.contains)
+    else { throw CocoaError(.fileReadCorruptFile) }
+  }
+
+  private static func samplingRect(
+    _ rect: CGRect, transform: CGAffineTransform, unit: CGFloat, single: Bool
+  ) -> CGRect {
+    let box = rect.applying(transform).applying(.init(scaleX: 1 / unit, y: 1 / unit))
+    if single {
+      return box.insetBy(dx: floor(box.width * 0.22), dy: floor(box.height * 0.22))
+    }
+    // Fit an axis-aligned sample inside the tilted exposure. An outer bounding
+    // box would include film markings and the gaps between adjacent photos.
+    let scale = min(rect.width / box.width, rect.height / box.height)
+    return box.insetBy(
+      dx: (box.width - rect.width * scale) / 2, dy: (box.height - rect.height * scale) / 2)
   }
 
   private static func readStrip(_ image: Raster, crop: CGRect, split: Bool) throws -> Strip {
@@ -90,17 +137,27 @@ struct PreviewSheet: Sendable {
   }
 
   func contactSheet(negative: Bool, exposure: Double = 0, turns: Int = 0) throws -> ContactSheet {
-    guard (0...3).contains(turns), (-3...3).contains(exposure) else {
+    guard turns == 0 || turns == 2, (-3...3).contains(exposure) else {
       throw CocoaError(.fileReadCorruptFile)
     }
     var tiles = [ContactSheet.Tile]()
     for strip in strips {
-      let rotation = strip.image.width < strip.image.height ? (turns + 3) % 4 : turns
-      let edit = Adjust(exposure: exposure, turns: rotation, autoColor: true)
-      for frame in strip.frames {
+      let edit = Adjust(exposure: exposure, turns: turns, autoColor: true)
+      for aperture in strip.frames {
         try Task.checkCancellation()
-        let raster = try ContactSheet.raster(
-          strip, frame: frame, edit: edit, negative: negative, maxSide: 0)
+        var frame = aperture
+        if fullBorder {
+          let scale = Double(dpi) / 25.4
+          frame.rect = regions[tiles.count].applying(.init(scaleX: scale, y: scale))
+        }
+        let raster: Raster
+        if fullBorder && !negative {
+          raster = try ColorEngine.render(
+            strip, frame: frame, adjust: edit, maxSide: 0, sampleArea: aperture.rect)
+        } else {
+          raster = try ContactSheet.raster(
+            strip, frame: frame, edit: edit, negative: negative, maxSide: 0)
+        }
         tiles.append(
           ContactSheet.Tile(
             image: try RasterIO.cgImage(raster), number: tiles.count + 1, partial: frame.partial,

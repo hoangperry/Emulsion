@@ -8,7 +8,9 @@ struct ContactSheetPanel: View {
   @State private var title = ""
   @State private var style = ContactSheet.Style.filmstrip
   @State private var negative = false
-  @State private var useScannedEdges = true
+  @State private var rotate180 = false
+  @State private var negativeEdges = true
+  @State private var positiveEdges = false
   @State private var selected = false
   @State private var fullRoll = false
   @State private var showingRoll = false
@@ -23,7 +25,8 @@ struct ContactSheetPanel: View {
     if let first = studio.proofRoll.entries.first?.proof {
       _fullRoll = State(initialValue: true)
       _negative = State(initialValue: first.negative)
-      _useScannedEdges = State(initialValue: first.scannedEdges)
+      _negativeEdges = State(initialValue: !first.negative || first.scannedEdges)
+      _positiveEdges = State(initialValue: !first.negative && first.scannedEdges)
     }
   }
   private var assembled: Bool {
@@ -35,10 +38,8 @@ struct ContactSheetPanel: View {
     let rollRevision: UUID?
     let indices: [Int]
     let style: ContactSheet.Style
-    let negative: Bool
-    let scannedEdges: Bool
-    let reverseStrip: Bool
-    let fullRoll: Bool
+    let negative, scannedEdges, reverseStrip, fullRoll, rotate180: Bool
+    let format: EdgeFormat?
     let edits: [Adjust]
     let crops: [CGRect]
     let partial: [Bool]
@@ -51,8 +52,9 @@ struct ContactSheetPanel: View {
   private var indices: [Int] {
     selected ? studio.selectedIndices : Array(studio.frames.indices)
   }
+  private var edges: Binding<Bool> { negative ? $negativeEdges : $positiveEdges }
   private var canUseScannedEdges: Bool {
-    guard negative, style == .filmstrip, let strip = studio.strip else { return false }
+    guard style == .filmstrip, let strip = studio.strip else { return false }
     return ScannedFilm.available(
       strip: strip, frames: studio.frames, edits: studio.edits, indices: indices)
   }
@@ -61,19 +63,25 @@ struct ContactSheetPanel: View {
       let key = Selection(
         source: studio.id, rollRevision: studio.proofRoll.revision, indices: [], style: .filmstrip,
         negative: first.negative, scannedEdges: first.scannedEdges, reverseStrip: false,
-        fullRoll: true, edits: [], crops: [], partial: [])
+        fullRoll: true, rotate180: false, format: nil, edits: [], crops: [], partial: [])
       return Request(
         selection: key, title: String(studio.proofTitle.prefix(128)), label: studio.proofRoll.label)
     }
-    let scanned = useScannedEdges && canUseScannedEdges
+    let scanned = edges.wrappedValue && canUseScannedEdges
     let key = Selection(
       source: studio.id, rollRevision: nil, indices: indices, style: style, negative: negative,
-      scannedEdges: scanned, reverseStrip: style == .filmstrip && studio.filmLabel.reversed == true,
-      fullRoll: style == .filmstrip && fullRoll, edits: studio.edits,
+      scannedEdges: scanned, reverseStrip: canReverse && studio.filmLabel.reversed == true,
+      fullRoll: style == .filmstrip && fullRoll, rotate180: !negative && rotate180,
+      format: style == .filmstrip && !fullRoll && !scanned ? studio.filmLabel.format : nil,
+      edits: studio.edits,
       crops: studio.frames.map(\.rect), partial: studio.frames.map(\.partial))
     return Request(selection: key, title: String(title.prefix(128)), label: studio.filmLabel)
   }
   private var ready: Bool { preview?.0 == request }
+  private var canReverse: Bool { style == .filmstrip || (!negative && includes(negative: true)) }
+  private func includes(negative: Bool) -> Bool {
+    indices.contains { studio.edits.indices.contains($0) && studio.edits[$0].negative == negative }
+  }
 
   var body: some View {
     let current = request
@@ -156,14 +164,20 @@ struct ContactSheetPanel: View {
           }
         }
       } else {
-        if style == .filmstrip { numbering }
         stripControls
+        if style == .filmstrip { numbering }
       }
       Divider()
       field(tr("Tiêu đề", "Title")) { name in
         TextField(name, text: assembled ? $studio.proofTitle : $title)
       }
-      if style == .filmstrip && !assembled { filmControls }
+      if style == .filmstrip && !assembled {
+        field(tr("Tên phim", "Film stock")) { name in
+          TextField(
+            name, text: $studio.filmLabel.stockText,
+            prompt: Text(tr("Ví dụ, Kodak Pro 100", "e.g. Kodak Pro 100")))
+        }
+      }
     }
     .pickerStyle(.segmented).textFieldStyle(.roundedBorder)
   }
@@ -182,9 +196,13 @@ struct ContactSheetPanel: View {
         Text(tr("Âm bản", "Negative")).tag(true)
       }.labelsHidden()
       if canUseScannedEdges {
-        Toggle(tr("Dùng viền phim gốc", "Scanned edges"), isOn: $useScannedEdges)
+        Toggle(tr("Dùng viền phim gốc", "Scanned edges"), isOn: edges)
       }
-      if style == .filmstrip {
+      if !negative {
+        Toggle(tr("Xoay ảnh 180°", "Rotate photos 180°"), isOn: $rotate180)
+          .help(tr("Giữ nguyên thứ tự và số khung.", "Keeps frame order and numbers."))
+      }
+      if canReverse {
         let reversed = Binding(
           get: { studio.filmLabel.reversed == true },
           set: { studio.filmLabel.reversed = $0 ? true : nil })
@@ -205,14 +223,6 @@ struct ContactSheetPanel: View {
 }
 
 extension ContactSheetPanel {
-  @ViewBuilder private var filmControls: some View {
-    field(tr("Tên phim", "Film stock")) { name in
-      TextField(
-        name, text: $studio.filmLabel.stockText,
-        prompt: Text(tr("Ví dụ, Kodak Pro 100", "e.g. Kodak Pro 100")))
-    }
-  }
-
   @ViewBuilder private var numbering: some View {
     if fullRoll || !request.selection.scannedEdges {
       HStack(alignment: .top, spacing: 12) {
@@ -266,16 +276,12 @@ extension ContactSheetPanel {
           .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
       }
       if request.selection.fullRoll && !assembled {
-        Button {
-          addStrip()
-        } label: {
+        Button(action: addStrip) {
           Label(tr("Ghép vào cuộn", "Add strip to roll"), systemImage: "plus")
             .frame(maxWidth: .infinity)
         }.controlSize(.large).disabled(!ready)
       }
-      Button {
-        save()
-      } label: {
+      Button(action: save) {
         Label(exportTitle, systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
           .foregroundStyle(.black)
       }.buttonStyle(.borderedProminent).controlSize(.large).tint(amber).disabled(!ready)
@@ -284,22 +290,20 @@ extension ContactSheetPanel {
   private var description: String {
     if request.selection.scannedEdges {
       return tr(
-        "Hiện cả khung và viền gốc, kể cả phần ngoài vùng cắt. Giữ ảnh theo chiều dải phim.",
-        "Shows the full negative and its edge codes, including areas outside your crop.")
+        "Hiện cả khung và viền phim gốc, kể cả phần ngoài vùng cắt.",
+        "Includes the entire exposure and scanned edges, even outside your crop.")
     }
-    if !negative && style == .filmstrip && fullRoll {
+    if !negative && includes(negative: true) {
       return tr(
-        "Giữ màu đã chỉnh và chiều dải âm bản.",
-        "Keeps color edits and the orientation of the negative strip.")
+        "Giữ vùng cắt và màu đã chỉnh. Ảnh từ âm bản theo chiều dải phim.",
+        "Keeps crops and color edits. Negatives follow the strip’s orientation.")
     }
     if !negative {
       return tr(
         "Giữ vùng cắt, chiều ảnh và màu đã chỉnh của từng khung.",
         "Includes each frame’s crop, orientation and color edits.")
     }
-    if indices.contains(where: {
-      studio.edits.indices.contains($0) && !studio.edits[$0].negative
-    }) {
+    if includes(negative: false) {
       return tr(
         "Khung có dấu † là âm bản mô phỏng bằng cách đảo màu ảnh dương bản.",
         "Frames marked † are simulated negatives made by inverting a positive.")
@@ -337,7 +341,7 @@ extension ContactSheetPanel {
             strip: strip, frames: frames, edits: selection.edits, indices: selection.indices,
             negative: selection.negative, style: selection.style,
             scannedEdges: selection.scannedEdges, reverseStrip: selection.reverseStrip,
-            fullRoll: selection.fullRoll)
+            fullRoll: selection.fullRoll, rotate180: selection.rotate180, format: selection.format)
         }
         try Task.checkCancellation()
         cached = (selection, sheet)
