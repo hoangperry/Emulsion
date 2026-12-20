@@ -176,7 +176,9 @@ Use **⌘[** and **⌘]** to change frames without losing your selection. **⌘I
 
 **Image → 1:1** shows one source pixel per display pixel on crops up to 32 MP. *Fit*, *2×* and *4×* use a preview. **Tools → Film Loupe** (⌘L) follows the pointer at 2×, 4× or 8× on the original or corrected image. Use the arrow keys to compare frames. Above 32 MP, the loupe uses a preview up to 5,600 px on its long side.
 
-**Tools → Frame Quality & Dust** flags soft detail, clipped shadows and highlights, incomplete crops, colored borders and possible dust. Inspect marks before correcting them. Grain can trigger false positives. *Protect Film Grain* reduces sharpening on fine texture. For compatible film, you can also [inspect an infrared pass](#multi-pass-and-infrared). The suggested pass uses clipped samples in the source image and possible dust near the center. It never starts a scan. Inspect the marked spots and confirm film compatibility first.
+Under **Fine Adjustments → Sharpening**, turn on *Protect Film Grain* if smooth areas look gritty. [Compare the café wall and chair backs](#sharpening-and-grain) with protection off and on.
+
+**Tools → Frame Quality & Dust** flags soft detail, clipped shadows and highlights, incomplete crops, colored borders and possible dust. Inspect marks before correcting them. Grain can trigger false positives. For compatible film, you can also [inspect an infrared pass](#multi-pass-and-infrared). The suggested pass uses clipped samples in the source image and possible dust near the center. It never starts a scan. Inspect the marked spots and confirm film compatibility first.
 
 <details>
 <summary>View the quality report and dust map</summary>
@@ -408,6 +410,8 @@ A separate exposure check on that patch found **97.18% IR clipping at Default an
 
 ## Frontier SP-3000 comparison
 
+[Compare the finished café and park images](#sharpening-and-grain) or start with the unsharpened crops below.
+
 **Where does the V700 come close?** Look at the chair backs, hanging light and grating. Raised ANR on TU and the V850 holder both preserve much more detail here than raised ANR on 8×10. The SP-3000 still separates finer lines in the grating.
 
 ![The same area on the lab scan and three V700 captures. The chair backs and circular light are softest in the raised ANR capture on TPU8x10.](examples/sp3000-counter.png)
@@ -443,7 +447,7 @@ Lower numbers mean a closer match to that JPEG. Some renders were fitted to the 
 | Raised ANR · 2,400 dpi · 8×10 / 64 | 6.16 | 6.95 | — |
 | V850 notch 2 · 2,400 dpi · TU / 89 | 3.91 | 4.00 | — |
 | Raised ANR · TU / 89 · 2,400 dpi · Match Lab Scan | — | 3.21 | — |
-| Same TIFF · [café preset](#sharpening-and-grain) | — | 2.87 | — |
+| Same TIFF · [0.50 café preset](#earlier-edge-width-test) | — | 2.87 | — |
 | Raised ANR · TU / 89 · 3,200 dpi · adjusted tone, sharpening off | — | 2.74 | — |
 
 Reusing the ANR pass 04 settings on the holder made the atrium and café midtones darker than the lab by 9.4 and 10.8 levels on a 0–255 scale. Saturation rose about 11 and 9 percentage points. If your goal is to match a specific lab image, fit each capture separately.
@@ -475,7 +479,32 @@ Selecting edges on the notch 2 image instead gave +3.1% for the atrium and −1.
 
 ### Sharpening and grain
 
-We matched the TU / 89 café capture to `000041`, lowered exposure by 0.15 and set midtone to 0.84. Then we changed only sharpening on the 2,400 dpi image.
+For these two frames we chose **Amount 2.00**, **Radius 1 px** and **Protect Film Grain on**. Both came from the [same 2,400 dpi strip](#automatic-and-manual-color) under raised ANR glass with *Transparency Unit* and focus 89. We matched each frame’s color to its own Frontier JPEG using *Match Lab Scan* and left dust correction off.
+
+Open either comparison at full size. The bottom row enlarges the café railing and park sign **4×** relative to the pictures above.
+
+| 04 · Café | 05 · Park |
+| --- | --- |
+| [![V700 and Frontier scan 000041 side by side, with a detail of the chairs and curved railing](examples/tu89-cafe-sharpening.jpg)](examples/tu89-cafe-sharpening.jpg) | [![V700 and Frontier scan 000042 side by side, with a detail of the lettering on the park sign](examples/tu89-park-sharpening.jpg)](examples/tu89-park-sharpening.jpg) |
+
+**Why turn protection on?** At 2.00 with protection off, the chair backs looked crisp, but the gray wall below the railing looked speckled. With protection on, the wall looks smoother and the chair outlines stay distinct. The Frontier wall still looks a little smoother.
+
+[![Café wall and chair crops at the same scale across three columns. From left to right, V700 with grain protection off, V700 with protection on and Frontier SP-3000.](examples/cafe-grain.png)](examples/cafe-grain.png)
+
+<details>
+<summary>How we measured texture on the café wall</summary>
+
+At 2.00 and 1 px, grain protection reduced fine-scale brightness variation by **39%** across five patches of this wall. The average fell from **5.63** to **3.43** on a 0–255 scale. With sharpening off it was **2.42**. These values include film grain, wall texture, scanner noise and JPEG compression.
+
+We measured the same five patches in each full-size V700 JPEG (2,192 × 3,388 px) before resizing for the comparisons. For each grayscale patch we subtracted a Gaussian blur (σ = 1.2 px), excluded four pixels on each side and took the standard deviation of the residual. We averaged the five results with equal weight.
+
+[Download patch coordinates and measurements for amounts 0.50–2.00 and the unsharpened baseline](examples/cafe-grain.csv)
+
+</details>
+
+#### Earlier edge width test
+
+This separate test asked which setting came closest to the Frontier’s edge widths. We matched the TU / 89 café capture to `000041`, lowered exposure by 0.15 and set midtone to 0.84. Then we changed only sharpening on the 2,400 dpi image.
 
 ![SP-3000 and three V700 renders of the café, showing the chairs, light fixture and table at a sharpening radius of one pixel.](examples/raised-sharpening.png)
 
@@ -486,7 +515,7 @@ We matched the TU / 89 café capture to `000041`, lowered exposure by 0.15 and s
 | 0.40 | +1.40% | −3.71% |
 | 0.50 | +0.19% | −4.90% |
 
-At **0.50** the lab-selected edges came closest to the SP-3000. For V700-selected edges, sharpening off came closest. More contrast can emphasize grain without recovering finer detail. Inspect the full-size export before applying a setting to an entire roll.
+Of the four settings tested, **0.50** came closest on lab-selected edges. On V700-selected edges, sharpening off came closest. Inspect both fine detail and smooth areas at 1:1 before applying a setting to an entire roll.
 
 [Download the café preset](examples/raised-cafe.preset.json) for *Profiles → Film Presets… → Import JSON…*. It includes the fitted color for this negative. If you only want to try the sharpening, keep your own color edits and compare amounts 0.40 and 0.50 at a 1 px radius.
 
