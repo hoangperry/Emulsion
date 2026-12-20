@@ -2,7 +2,7 @@
 
 Scan 35 mm film on a Mac with the **Epson Perfection V700 Photo (GT-X900)**. Emulsion straightens each strip, finds the frames and turns color negatives into positives. You can proof a whole bed, fine-tune one photograph or export numbered 16-bit TIFFs and JPEGs. Combine several strips into one contact sheet.
 
-**[Download v0.8.3](https://github.com/hoangperry/Emulsion/releases/tag/v0.8.3)** for macOS 14 or later · **[Apple silicon](https://github.com/hoangperry/Emulsion/releases/download/v0.8.3/Emulsion-0.8.3-arm64.zip)** · [Intel](https://github.com/hoangperry/Emulsion/releases/download/v0.8.3/Emulsion-0.8.3-x86_64.zip) · [Universal](https://github.com/hoangperry/Emulsion/releases/download/v0.8.3/Emulsion-0.8.3-universal.zip)
+**[Download v0.8.4](https://github.com/hoangperry/Emulsion/releases/tag/v0.8.4)** for macOS 14 or later · **[Apple silicon](https://github.com/hoangperry/Emulsion/releases/download/v0.8.4/Emulsion-0.8.4-arm64.zip)** · [Intel](https://github.com/hoangperry/Emulsion/releases/download/v0.8.4/Emulsion-0.8.4-x86_64.zip) · [Universal](https://github.com/hoangperry/Emulsion/releases/download/v0.8.4/Emulsion-0.8.4-universal.zip)
 
 [Quick start](#quick-start) · [Scanning](#scan-a-strip) · [Color](#automatic-and-manual-color) · [Export](#save-and-export) · [Borders](#film-edges-and-white-frames) · [Contact sheets](#contact-sheets) · [Infrared](#multi-pass-and-infrared) · [V700 tests](#v700-tests) · [SP-3000 comparison](#frontier-sp-3000-comparison) · [Build](#build-from-source)
 
@@ -12,7 +12,7 @@ Scan 35 mm film on a Mac with the **Epson Perfection V700 Photo (GT-X900)**. Emu
 
 Unzip the app and move it to Applications. Choose **Apple silicon** on M-series Macs or **Intel** on Intel Macs. Universal contains both. Emulsion runs natively. Rosetta is disabled. All three downloads include the USB scanner helper.
 
-The builds are ad-hoc signed and have no Apple notarization. Check the [SHA-256 checksums](https://github.com/hoangperry/Emulsion/releases/download/v0.8.3/SHA256SUMS.txt) and see [Apple’s first-launch guidance](https://support.apple.com/en-us/102445) if macOS blocks the app. The globe in the toolbar switches between *System Default*, *English* and *Tiếng Việt*.
+The builds are ad-hoc signed and have no Apple notarization. Check the [SHA-256 checksums](https://github.com/hoangperry/Emulsion/releases/download/v0.8.4/SHA256SUMS.txt) and see [Apple’s first-launch guidance](https://support.apple.com/en-us/102445) if macOS blocks the app. The globe in the toolbar switches between *System Default*, *English* and *Tiếng Việt*.
 
 | What you have | Where to start |
 | --- | --- |
@@ -146,15 +146,15 @@ Presets carry processing choices such as inversion, color, dust correction and s
 
 **Convert a full-width scan.** Enable *Image → Film Conversion → Keep Full Film Border*. With both rows detected, Emulsion keeps the edges in the print and excludes the bright holes and rails from exposure, color, detail and histogram measurements. If detection is uncertain, it keeps the crop, samples the center and warns you. Check that your crop includes the edges.
 
-**Add a white frame.** Enable *Image → Film Conversion → SP-3000 White Frame*. The simulated opening has shallow side recesses, uneven corners and tiny breaks in the colored rim. The top edge softens more gradually into dark areas than the bottom edge. The amber tint fades next to highlights. Emulsion adds the frame outside the crop, leaving the graded pixels intact before JPEG compression. The pattern is repeatable and requires no lab file. The setting starts off and is saved in the recipe.
+**Add a white frame.** Enable *Image → Film Conversion → SP-3000 White Frame*. The opening and the amber rim vary gently in width along each edge. Fine marks appear in irregular clusters and fade near the corners. The top edge softens more gradually into shadows than the bottom edge, and the tint fades near highlights. Emulsion adds the frame outside the crop and preserves the graded pixels before JPEG compression. The pattern is repeatable and requires no lab file. The setting starts off and is saved in the recipe.
 
 Use *Sync* to copy either choice to checked photographs. Contact sheets have their own edge controls.
 
-[![Café negative at 2×. The Frontier scan and Emulsion 0.8.2 and 0.8.3 exports show two corners, fine marks at the top, the lower edge and the amber mark at lower right.](examples/white-frame-comparison.png)](examples/white-frame-comparison.png)
+[![The café negative scanned on a Frontier SP-3000 and exported from Emulsion 0.8.3 and 0.8.4. Compare the lower right corner and the texture along the edges.](examples/white-frame-comparison.png)](examples/white-frame-comparison.png)
 
-*At 2×, look at the pale sliver in the upper left, the interrupted dots along the top, the bright window, the lower edge and the amber mark at lower right. Both V700 exports use Strip Auto. The three Frontier JPEGs informed the border design only.*
+*The first row shows the lower right corner at 3×. In 0.8.4 the amber tint follows the curve all the way around the corner. The next four rows show the right edge, bottom edge, upper left corner and top edge at 2×. Both V700 exports use Strip Auto. The three Frontier JPEGs informed the border design only.*
 
-On the café negative, the upper transition into shadow spans **9 px on the Frontier, 4.3 px in 0.8.2 and 8.5 px in 0.8.3**. The lower edge spans **7, 4.3 and 7.5 px** respectively. We counted pixels between 18% and 70% of the green-channel range from dark film to white, took the median across sampled dark columns and normalized to a height of 2,397 px. These measurements describe this frame alone. [See how the side recess changed in 0.8.2.](https://github.com/hoangperry/Emulsion/blob/v0.8.2/examples/white-frame-comparison.png)
+[Earlier measurements of edge softness](https://github.com/hoangperry/Emulsion/tree/v0.8.3#film-edges-and-white-frames) · [Side recess comparison](https://github.com/hoangperry/Emulsion/tree/v0.8.2#film-edges-and-white-frames)
 
 ## Contact sheets
 
@@ -454,7 +454,7 @@ For Intel use `make intel` and `.build/intel/Emulsion.app`. For both architectur
 
 Emulsion runs `scanimage` with the `epson2` backend as a separate native process. Release ZIPs include it. A source build without a bundled helper looks for a native Homebrew installation (`brew install sane-backends`). Infrared support varies by build.
 
-Extract the [matching scanner source archive](https://github.com/hoangperry/Emulsion/releases/download/v0.8.3/Emulsion-0.8.3-scanner-source.zip). It includes SANE Backends 1.4.0, libusb 1.0.30, their licenses and the [build script](config/build-scanner.sh). From the Emulsion repository, point the first argument at the directory containing both upstream archives.
+Extract the [matching scanner source archive](https://github.com/hoangperry/Emulsion/releases/download/v0.8.4/Emulsion-0.8.4-scanner-source.zip). It includes SANE Backends 1.4.0, libusb 1.0.30, their licenses and the [build script](config/build-scanner.sh). From the Emulsion repository, point the first argument at the directory containing both upstream archives.
 
 ```sh
 bash config/build-scanner.sh "/absolute/path/to/scanner-source" "$PWD/.build/scanner"
